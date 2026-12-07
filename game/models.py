@@ -1,9 +1,11 @@
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 # Default game settings (named constants instead of magic numbers)
 DEFAULT_TOTAL_ROUNDS = 3
+MIN_ROUND_DURATION_SECONDS = 60
+MAX_ROUND_DURATION_SECONDS = 30 * 60
 DEFAULT_ROUND_DURATION_SECONDS = 120
 DEFAULT_MESSAGE_COOLDOWN_SECONDS = 5
 DEFAULT_MAX_MESSAGE_LENGTH = 180
@@ -26,7 +28,8 @@ class Game(models.Model):
         default=DEFAULT_TOTAL_ROUNDS, validators=[MinValueValidator(1)]
     )
     round_duration_seconds = models.PositiveIntegerField(
-        default=DEFAULT_ROUND_DURATION_SECONDS, validators=[MinValueValidator(10)]
+        default=DEFAULT_ROUND_DURATION_SECONDS,
+        validators=[MinValueValidator(MIN_ROUND_DURATION_SECONDS), MaxValueValidator(MAX_ROUND_DURATION_SECONDS)],
     )
     message_cooldown_seconds = models.PositiveIntegerField(
         default=DEFAULT_MESSAGE_COOLDOWN_SECONDS
