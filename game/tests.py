@@ -138,12 +138,20 @@ class GameRulesTests(TestCase):
             self.assertEqual(self.client.get(reverse(name)).status_code, 200)
         self.client.force_login(self.alice)
         self.assertEqual(self.client.get(reverse("game-create")).status_code, 200)
-        response = self.client.post(reverse("game-create"), {
+        data = {
             "name": "Solo", "short_description": "Created through the form",
-            "total_rounds": 1, "round_duration_seconds": 30,
+            "total_rounds": 1,
             "message_cooldown_seconds": 5, "max_message_length": 180, "min_players": 1,
-        })
-        self.assertEqual(response.status_code, 302)
-        game = Game.objects.get(name="Solo")
-        self.assertEqual(game.creator, self.alice)
-        self.assertEqual(game.rounds.count(), 1)
+        }
+        for seconds in (59, 1801):
+            with self.subTest(seconds=seconds):
+                response = self.client.post(reverse("game-create"), {**data, "round_duration_seconds": seconds})
+                self.assertIn("round_duration_seconds", response.context["form"].errors)
+                self.assertFalse(Game.objects.filter(name="Solo").exists())
+        for seconds in (60, 1800):
+            with self.subTest(seconds=seconds):
+                response = self.client.post(reverse("game-create"), {**data, "round_duration_seconds": seconds})
+                self.assertEqual(response.status_code, 302)
+                game = Game.objects.get(name="Solo", round_duration_seconds=seconds)
+                self.assertEqual(game.creator, self.alice)
+                self.assertEqual(game.rounds.count(), 1)
