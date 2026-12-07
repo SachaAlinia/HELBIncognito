@@ -137,7 +137,10 @@ class GameRulesTests(TestCase):
         for name in ["login", "register", "game-home"]:
             self.assertEqual(self.client.get(reverse(name)).status_code, 200)
         self.client.force_login(self.alice)
-        self.assertEqual(self.client.get(reverse("game-create")).status_code, 200)
+        response = self.client.get(reverse("game-create"))
+        duration = response.context["form"]["round_duration_seconds"]
+        self.assertIn('min="60"', duration.as_widget())
+        self.assertIn('max="1800"', duration.as_widget())
         data = {
             "name": "Solo", "short_description": "Created through the form",
             "total_rounds": 1,

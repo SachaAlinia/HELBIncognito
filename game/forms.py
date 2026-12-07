@@ -1,20 +1,20 @@
 from django import forms
 
-from .models import MAX_ROUND_DURATION_SECONDS, MIN_ROUND_DURATION_SECONDS, Game, GamePlayer, Script
+from .models import DEFAULT_ROUND_DURATION_SECONDS, MAX_ROUND_DURATION_SECONDS, MIN_ROUND_DURATION_SECONDS, Game, GamePlayer, Script
 
 
 class GameForm(forms.ModelForm):
     """Form used to create a new game with its settings."""
 
+    round_duration_seconds = forms.IntegerField(
+        initial=DEFAULT_ROUND_DURATION_SECONDS,
+        min_value=MIN_ROUND_DURATION_SECONDS,
+        max_value=MAX_ROUND_DURATION_SECONDS,
+        help_text="Choose 1 to 30 minutes (60 to 1800 seconds).",
+    )
+
     class Meta:
         model = Game
-        help_texts = {"round_duration_seconds": "Choose 1 to 30 minutes (60 to 1800 seconds)."}
-        widgets = {
-            "round_duration_seconds": forms.NumberInput(attrs={
-                "min": MIN_ROUND_DURATION_SECONDS,
-                "max": MAX_ROUND_DURATION_SECONDS,
-            }),
-        }
         fields = [
             "name",
             "short_description",
