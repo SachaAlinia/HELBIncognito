@@ -30,19 +30,15 @@ Python 3.10+ est requis. Les commandes suivantes ciblent Ubuntu ou WSL depuis le
 dossier du projet. Les variables sont lues dans l’environnement du processus :
 un fichier `.env` n’est **pas** chargé automatiquement.
 
-**Limite actuelle d’installation :** `requirements.txt` est entièrement commenté.
-Le point 1 sur les dépendances est hors périmètre de cette intervention ; le fichier
-reste donc en l’état. Il faut reprendre ce point pour une installation neuve ;
-les tests actuels utilisent un environnement virtuel existant qui contient déjà
-Django et ses dépendances. `pip install -r requirements.txt` seul ne les installe donc pas.
-
-Après préparation effective des dépendances :
+Pour lancer le jeu depuis le dossier du projet :
 
 ```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python manage.py migrate
+bash run.sh
 ```
+
+Le script installe les dépendances dans `.venv`, applique les migrations et
+démarre le serveur Django ainsi que les deux workers. Ouvrir ensuite
+<http://127.0.0.1:8000>.
 
 Pour le modèle local, installer explicitement les dépendances CPU supplémentaires :
 
@@ -55,20 +51,14 @@ local explicite. La disponibilité mémoire, le réseau et le temps d’inféren
 dépendent de la machine. Le modèle API utilise `GROQ_API_KEY` défini côté serveur.
 Les identifiants disponibles figurent dans la liste de modèles du formulaire.
 
-Définir les secrets dans le terminal de lancement, puis lancer le serveur et les
-deux workers dans trois terminaux partageant ces variables :
+Pour utiliser Groq ou PokeClash, définir les variables du service concerné
+dans le terminal avant de lancer `bash run.sh` :
 
 ```bash
 export GROQ_API_KEY='YOUR_GROQ_KEY'
 export HELBPLAYS_UID='YOUR_POKECLASH_UID'
 export HELBPLAYS_KEY='YOUR_POKECLASH_KEY'
 export HELBPLAYS_OWNER_USERNAME='YOUR_DJANGO_USERNAME'
-
-.venv/bin/python manage.py runserver
-# Deuxième terminal :
-.venv/bin/python manage.py tick_games
-# Troisième terminal :
-.venv/bin/python manage.py run_agents
 ```
 
 `tick_games` fait avancer les manches même sans navigateur connecté. `run_agents`
@@ -77,10 +67,6 @@ affichage d’une page ne déclenche pas de modèle. Pour Incognito, rejoindre u
 partie puis enregistrer ses réglages dans **Your Incognito agent**. **Stop agent**
 désactive le joueur et invalide une décision encore en cours. Les erreurs et la
 dernière tentative sont visibles sur la page.
-
-Le script `bash run.sh` effectue la préparation prévue, applique les migrations
-puis démarre les deux workers et le serveur ; il dépend de la correction du point
-sur `requirements.txt` pour fonctionner dans un environnement vierge.
 
 Options utiles :
 
