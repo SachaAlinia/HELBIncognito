@@ -7,6 +7,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from game.models import Game, GamePlayer
+from game.services import unique_leader
 from .forms import UserRegisterForm, UserUpdateForm, ProfileUpdateForm
 from .models import Profile
 from .services import update_profile
@@ -61,10 +62,8 @@ def public_profile(request, user_id):
         game = participation.game
         if game.status != Game.Status.FINISHED or not game.finished_at:
             continue
-        contestants = list(game.game_players.all())
-        best_score = max((player.total_score for player in contestants), default=0)
-        leaders = [player for player in contestants if player.total_score == best_score]
-        if len(leaders) == 1 and leaders[0].pk == participation.pk:
+        scores = {player.pk: player.total_score for player in game.game_players.all()}
+        if unique_leader(scores) == participation.pk:
             daily[timezone.localtime(game.finished_at).date()]["won"] += 1
             wins += 1
     # Zero days stay visible; played and wins have independent, explicit dates.

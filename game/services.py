@@ -36,6 +36,24 @@ def _start_round(game, number, now):
     return round_
 
 
+def unique_leader(scores):
+    """Return the sole highest-scoring key, or None for a tie or empty scores."""
+    highest = max(scores.values(), default=None)
+    leaders = [key for key, score in scores.items() if score == highest]
+    return leaders[0] if len(leaders) == 1 else None
+
+
+def _finish_round(round_, deadline):
+    # Only voters who sent a message count. A tie (or no votes) awards no point.
+    active_voters = round_.messages.values("author_id")
+    counts = Counter(round_.votes.filter(voter_id__in=active_voters).values_list("target_id", flat=True))
+    round_.winner_id = unique_leader(counts)
+    if round_.winner_id is not None:
+        GamePlayer.objects.filter(pk=round_.winner_id).update(total_score=F("total_score") + 1)
+    round_.ended_at = deadline
+    round_.save(update_fields=["winner", "ended_at"])
+
+
 def _advance(game, now):
     if game.status == Game.Status.WAITING:
         if game.game_players.count() < game.min_players:
@@ -51,15 +69,7 @@ def _advance(game, now):
     deadline = round_.started_at + timedelta(seconds=game.round_duration_seconds)
     if now < deadline:
         return round_
-    # Only voters who sent a message count. A tie (or no votes) awards no point.
-    active_voters = round_.messages.values("author_id")
-    counts = Counter(round_.votes.filter(voter_id__in=active_voters).values_list("target_id", flat=True))
-    leaders = [pk for pk, count in counts.items() if count == max(counts.values())]
-    if len(leaders) == 1:
-        round_.winner_id = leaders[0]
-        GamePlayer.objects.filter(pk=leaders[0]).update(total_score=F("total_score") + 1)
-    round_.ended_at = deadline
-    round_.save(update_fields=["winner", "ended_at"])
+    _finish_round(round_, deadline)
     if round_.number == game.total_rounds:
         game.status = Game.Status.FINISHED
         game.finished_at = deadline
