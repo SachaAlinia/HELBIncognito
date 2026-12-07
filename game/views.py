@@ -46,7 +46,7 @@ def game_detail(request, game_id):
     game.refresh_from_db()
     players = list(game.game_players.select_related("user").order_by("-total_score", "joined_at"))
     own_player = next((player for player in players if player.user_id == request.user.pk), None)
-    leaders = [player for player in players if players and player.total_score == players[0].total_score]
+    winner = services.unique_leader({player: player.total_score for player in players})
     # Assisted by OpenAI Codex: retain explicit participation, including zero scores.
     history = []
     for past in game.rounds.filter(ended_at__isnull=False).select_related("winner__user").prefetch_related("aliases", "messages"):
@@ -63,7 +63,7 @@ def game_detail(request, game_id):
     return render(
         request,
         "game/game_detail.html",
-        {"game": game, "players": players, "winner": leaders[0] if len(leaders) == 1 else None,
+        {"game": game, "players": players, "winner": winner,
          "is_player": own_player is not None, "round": round_, "own_player": own_player,
          "own_alias": own_alias, "own_vote": own_vote, "vote_alias": vote_alias,
          "agent_form": agent_form, "aliases": aliases,
