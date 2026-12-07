@@ -47,14 +47,6 @@ def game_detail(request, game_id):
     players = list(game.game_players.select_related("user").order_by("-total_score", "joined_at"))
     own_player = next((player for player in players if player.user_id == request.user.pk), None)
     winner = services.unique_leader({player: player.total_score for player in players})
-    # Assisted by OpenAI Codex: retain explicit participation, including zero scores.
-    history = []
-    for past in game.rounds.filter(ended_at__isnull=False).select_related("winner__user").prefetch_related("aliases", "messages"):
-        participants = {alias.player_id for alias in past.aliases.all()}
-        history.append({"round": past, "chat": _chat(past), "scores": [
-            {"player": player, "participated": player.pk in participants,
-             "points": int(player.pk == past.winner_id)} for player in players
-        ]})
     own_alias = round_.aliases.filter(player=own_player).first() if round_ and own_player else None
     own_vote = round_.votes.filter(voter=own_player).first() if round_ and own_player else None
     aliases = list(round_.aliases.exclude(player__user=request.user)) if round_ else []
@@ -69,7 +61,7 @@ def game_detail(request, game_id):
          "agent_form": agent_form, "aliases": aliases,
          "round_deadline": round_.started_at + timedelta(seconds=game.round_duration_seconds) if round_ else None,
          "chat": _chat(round_) if round_ else [],
-         "history": history},
+         "history": _round_history(game, players)},
     )
 
 
@@ -85,8 +77,25 @@ def join_game(request, game_id):
     return redirect("game-detail", game_id=game.id)
 
 
+def _round_history(game, players):
+    history = []
+    rounds = game.rounds.filter(ended_at__isnull=False).select_related("winner__user")
+    for past in rounds.prefetch_related("aliases", "messages"):
+        participants = {alias.player_id for alias in past.aliases.all()}
+        scores = [
+            {
+                "player": player,
+                "participated": player.pk in participants,
+                "points": int(player.pk == past.winner_id),
+            }
+            for player in players
+        ]
+        history.append({"round": past, "chat": _chat(past), "scores": scores})
+    return history
+
+
 def _chat(round_):
-    aliases = dict(round_.aliases.values_list("player_id", "alias"))
+    aliases = {alias.player_id: alias.alias for alias in round_.aliases.all()}
     return [{"alias": aliases.get(message.author_id, "Anonymous"), "content": message.content}
             for message in round_.messages.all()]
 
