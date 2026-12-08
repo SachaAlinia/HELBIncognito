@@ -13,8 +13,7 @@ from .models import ALIAS_LENGTH, Game, GamePlayer, Message, Round, RoundAlias, 
 
 
 def _lock_game(game_id):
-    # Acquire a write lock before reading: select_for_update alone does not lock SQLite.
-    Game.objects.filter(pk=game_id).update(status=F("status"))
+    Game.objects.filter(pk=game_id).update(status=F("status"))				# SQLite prend le verrou en écriture avant la lecture.
     return Game.objects.select_for_update().get(pk=game_id)
 
 
@@ -44,13 +43,13 @@ def unique_leader(scores):
 
 
 def _finish_round(round_, deadline):
-    # Only voters who sent a message count. A tie (or no votes) awards no point.
-    active_voters = round_.messages.values("author_id")
-    counts = Counter(round_.votes.filter(voter_id__in=active_voters).values_list("target_id", flat=True))
-    round_.winner_id = unique_leader(counts)
+    voters_with_messages = round_.messages.values("author_id")
+    valid_votes = round_.votes.filter(voter_id__in=voters_with_messages)				# Seuls les votes des joueurs ayant écrit dans la manche comptent.
+    votes_per_player = Counter(valid_votes.values_list("target_id", flat=True))
+    round_.winner_id = unique_leader(votes_per_player)				# Une égalité ou l'absence de votes ne rapporte aucun point.
     if round_.winner_id is not None:
         GamePlayer.objects.filter(pk=round_.winner_id).update(total_score=F("total_score") + 1)
-    round_.ended_at = deadline
+    round_.ended_at = deadline				# La fin est datée à l'échéance même si le calcul a lieu plus tard.
     round_.save(update_fields=["winner", "ended_at"])
 
 
@@ -75,8 +74,7 @@ def _advance(game, now):
         game.finished_at = deadline
         game.save(update_fields=["status", "finished_at"])
         return None
-    # A new round gets its full duration even after a period without requests.
-    return _start_round(game, round_.number + 1, now)
+    return _start_round(game, round_.number + 1, now)				# La nouvelle manche garde toute sa durée après une clôture tardive.
 
 
 @transaction.atomic
@@ -89,8 +87,7 @@ def join_game(game_id, user):
     game = _lock_game(game_id)
     if game.status == Game.Status.FINISHED:
         raise ValidationError("This game has finished.")
-    # Close an expired final round before accepting a late join.
-    if game.status == Game.Status.IN_PROGRESS:
+    if game.status == Game.Status.IN_PROGRESS:				# Vérifie si la dernière manche a expiré avant d'accepter un joueur.
         _advance(game, timezone.now())
         if game.status == Game.Status.FINISHED:
             raise ValidationError("This game has finished.")
@@ -112,7 +109,7 @@ def _active_player(game, user, now, round_id):
     return round_, player
 
 
-@transaction.atomic
+@transaction.atomic				# Le vote et le message sont enregistrés dans la même transaction.
 def send_message(game_id, user, round_id, content, target_id=None):
     game = _lock_game(game_id)
     now = timezone.now()
@@ -122,14 +119,12 @@ def send_message(game_id, user, round_id, content, target_id=None):
     last = Message.objects.filter(author=player).order_by("-sent_at").first()
     if last and now < last.sent_at + timedelta(seconds=game.message_cooldown_seconds):
         raise ValidationError("Please wait before sending another message.")
-    # The first message and its vote are one action: no active voter can omit
-    # their vote when opponents exist. A solo round cannot have a valid target.
     opponents = round_.aliases.exclude(player=player)
     if target_id is not None:
         if not opponents.filter(player_id=target_id).exists():
             raise ValidationError("Choose another player in this round.")
         Vote.objects.update_or_create(round=round_, voter=player, defaults={"target_id": target_id})
-    elif opponents.exists() and not round_.votes.filter(voter=player).exists():
+    elif opponents.exists() and not round_.votes.filter(voter=player).exists():				# Le premier vote est exigé dès qu'un adversaire est présent.
         raise ValidationError("Choose a player to vote for with your first message.")
     return Message.objects.create(round=round_, author=player, content=content)
 
