@@ -1,5 +1,6 @@
 """Bounded worker passes; database locks are never held during model inference."""
 import secrets
+from dataclasses import dataclass
 from datetime import timedelta
 
 from django.conf import settings
@@ -14,6 +15,15 @@ from .providers import AgentProviderError, generate_decision
 from .services import play_incognito
 
 
+@dataclass(frozen=True)
+class _AgentClaim:
+    player: GamePlayer
+    round_id: int
+    lease_token: str
+    config: tuple
+    context: dict
+
+
 def _config(player):
     return (player.ai_enabled, player.ai_agent_type, player.ai_model_name,
             player.ai_prompt, player.ai_config_revision)
@@ -21,23 +31,25 @@ def _config(player):
 
 def eligible_players(now=None):
     now = now or timezone.now()
-    return GamePlayer.objects.filter(ai_enabled=True, user__is_active=True, game__status=Game.Status.IN_PROGRESS).filter(
-        Q(ai_next_run_at__isnull=True) | Q(ai_next_run_at__lte=now)
-    ).filter(Q(ai_lease_until__isnull=True) | Q(ai_lease_until__lte=now)).order_by("ai_next_run_at", "pk")
+    run_due = Q(ai_next_run_at__isnull=True) | Q(ai_next_run_at__lte=now)
+    lease_available = Q(ai_lease_until__isnull=True) | Q(ai_lease_until__lte=now)				# Une réservation expirée peut être reprise.
+    return GamePlayer.objects.filter(
+        run_due, lease_available,
+        ai_enabled=True, user__is_active=True, game__status=Game.Status.IN_PROGRESS,
+    ).order_by("ai_next_run_at", "pk")
 
 
 @transaction.atomic
 def _claim(player_id):
-    # Lock order is the same as all human actions and config updates.
     game_id = GamePlayer.objects.filter(pk=player_id).values_list("game_id", flat=True).first()
     if game_id is None:
         return None
     try:
-        game = game_services._lock_game(game_id)
+        game = game_services._lock_game(game_id)				# Verrouille la partie avant de modifier le joueur, comme les actions humaines.
     except Game.DoesNotExist:
         return None
     now = timezone.now()
-    if not eligible_players(now).filter(pk=player_id).exists():
+    if not eligible_players(now).filter(pk=player_id).exists():				# Revérifie l'éligibilité après avoir obtenu le verrou.
         return None
     round_ = game_services._advance(game, now)
     if round_ is None:
@@ -50,7 +62,7 @@ def _claim(player_id):
         return None
     token = secrets.token_hex(16)
     player.ai_lease_token = token
-    player.ai_lease_until = now + timedelta(seconds=settings.AGENTS_LEASE_SECONDS)
+    player.ai_lease_until = now + timedelta(seconds=settings.AGENTS_LEASE_SECONDS)				# L'échéance permet la reprise si le worker s'arrête.
     player.save(update_fields=["ai_lease_token", "ai_lease_until"])
     aliases = list(round_.aliases.order_by("pk").values("player_id", "alias"))
     names = {alias["player_id"]: alias["alias"] for alias in aliases}
@@ -65,37 +77,46 @@ def _claim(player_id):
         "messages": [{"alias": names.get(row["author_id"], ""), "message": row["content"][:400]}
                      for row in reversed(messages)],
     }
-    return player, round_.pk, token, _config(player), context
+    return _AgentClaim(
+        player=player, round_id=round_.pk, lease_token=token,
+        config=_config(player), context=context,
+    )
 
 
 @transaction.atomic
 def _finish(claim, decision=None, error=""):
-    original, round_id, token, config, _ = claim
     try:
-        game = game_services._lock_game(original.game_id)
+        game = game_services._lock_game(claim.player.game_id)
     except Game.DoesNotExist:
         return False
-    player = GamePlayer.objects.filter(pk=original.pk, ai_lease_token=token).select_related("user").first()
+    player = GamePlayer.objects.filter(
+        pk=claim.player.pk, ai_lease_token=claim.lease_token,
+    ).select_related("user").first()
     if player is None:
-        return False  # A newer lease fenced this worker out.
+        return False				# Un autre worker a pu reprendre la réservation avec un nouveau jeton.
     now = timezone.now()
-    current = game_services._advance(game, now)
-    unchanged = _config(player) == config and player.user.is_active
+    current_round = game_services._advance(game, now)
+    same_config = _config(player) == claim.config
+    same_round = current_round is not None and current_round.pk == claim.round_id
     applied = False
-    if unchanged and current and current.pk == round_id:
+    if same_config and player.user.is_active and same_round:				# Écarte une décision si la configuration ou la manche a changé.
         if not error:
             try:
-                # Savepoint ensures a rejected action cannot leave a partial vote.
-                with transaction.atomic():
-                    play_incognito(player, round_id, decision)
+                with transaction.atomic():				# Un refus annule aussi un éventuel vote déjà enregistré.
+                    play_incognito(player, claim.round_id, decision)
                 applied = True
             except ValidationError:
                 error = "The game state changed; the agent will try again later."
-        player.ai_failure_count = min(player.ai_failure_count + 1, 10) if error else 0
+        if error:
+            player.ai_failure_count = min(player.ai_failure_count + 1, 10)
+            delay_seconds = min(300, 15 * 2 ** (player.ai_failure_count - 1))				# Le délai double à chaque échec, jusqu'à cinq minutes.
+        else:
+            player.ai_failure_count = 0
+            delay_seconds = settings.AGENTS_INTERVAL_SECONDS
         player.ai_last_error = error
         player.ai_last_run_at = now
-        delay = min(300, 15 * 2 ** (player.ai_failure_count - 1)) if error else settings.AGENTS_INTERVAL_SECONDS
-        player.ai_next_run_at = now + timedelta(seconds=max(delay, game.message_cooldown_seconds))
+        wait_seconds = max(delay_seconds, game.message_cooldown_seconds)				# Tient aussi compte du délai entre deux messages.
+        player.ai_next_run_at = now + timedelta(seconds=wait_seconds)
         player.save(update_fields=["ai_failure_count", "ai_last_error", "ai_last_run_at", "ai_next_run_at"])
     player.ai_lease_token = ""
     player.ai_lease_until = None
@@ -106,15 +127,17 @@ def _finish(claim, decision=None, error=""):
 def run_incognito_agents(limit=10, dry_run=False):
     ids = list(eligible_players().values_list("pk", flat=True)[:limit])
     if dry_run:
-        return len(ids)  # Read-only: no lease, model call, or action.
+        return len(ids)				# Le mode de simulation se limite au comptage.
     completed = 0
     for player_id in ids:
         claim = _claim(player_id)
         if claim is None:
             continue
-        player, _, _, _, context = claim
+        player = claim.player
         try:
-            decision = generate_decision(player.ai_agent_type, player.ai_model_name, player.ai_prompt, context)
+            decision = generate_decision(				# La transaction de réservation est terminée avant l'inférence.
+                player.ai_agent_type, player.ai_model_name, player.ai_prompt, claim.context,
+            )
         except AgentProviderError as exc:
             _finish(claim, error=str(exc))
         except Exception:
