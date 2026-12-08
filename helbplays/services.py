@@ -22,9 +22,8 @@ def account_ready():
 
 def _gateway():
     GatewayState.objects.get_or_create(pk=1)
-    # Force SQLite's write lock as well as PostgreSQL's row lock.
-    GatewayState.objects.filter(pk=1).update(id=1)
-    return GatewayState.objects.select_for_update().get(pk=1)
+    GatewayState.objects.filter(pk=1).update(id=1)				# Cette écriture force le verrou SQLite.
+    return GatewayState.objects.select_for_update().get(pk=1)				# PostgreSQL verrouille la ligne du compte.
 
 
 def _cooldown(state, now):
@@ -51,12 +50,10 @@ def send_message(user, content):
         now = timezone.now()
         _cooldown(state, now)
         state.last_attempt_at = now
-        # A human action supersedes any model currently thinking.
-        state.lease_token = ""
+        state.lease_token = ""				# Un envoi manuel annule la décision en cours.
         state.lease_expires_at = None
         state.save()
-    # Reserve first: a timeout can mean delivery succeeded. Never retry this send.
-    return client.send_message(content)
+    return client.send_message(content)				# Le délai est réservé avant l’appel, car un message peut arriver malgré un timeout.
 
 
 def save_agent(user, cleaned_data):
@@ -117,12 +114,19 @@ def request_agent_run(user):
         agent.save(update_fields=["run_requested", "next_run_at", "last_result"])
 
 
-def _snapshot(agent):
+def _decision_configuration(agent):
     script = agent.script
     if script and script.owner_id != agent.owner_id:
         raise ValidationError("The selected script must belong to this account owner.")
-    return (agent.revision, agent.agent_type, agent.model_name, agent.prompt,
-            script.pk if script else None, script.content if script else "", agent.interval_seconds)
+    return {
+        "revision": agent.revision,				# Chaque sauvegarde de la configuration augmente cette révision.
+        "agent_type": agent.agent_type,
+        "model_name": agent.model_name,
+        "prompt": agent.prompt,
+        "script_id": script.pk if script else None,
+        "script_content": script.content if script else "",				# Le texte du script peut changer en gardant le même identifiant.
+        "interval_seconds": agent.interval_seconds,
+    }
 
 
 def _finish(agent_id, token, result, failed=False):
@@ -169,10 +173,10 @@ def run_pokeclash_agent(owner_id, *, manual_run=False):
             return "Agent is waiting for its next scheduled decision."
         try:
             _cooldown(state, now)
-            snapshot = _snapshot(agent)
+            configuration = _decision_configuration(agent)
         except ValidationError as error:
             return error.messages[0]
-        state.lease_token = token
+        state.lease_token = token				# Ce jeton réserve la décision à ce worker pendant la génération.
         state.lease_expires_at = now + timedelta(minutes=5)
         state.save()
         agent.last_run_at = now
@@ -183,9 +187,11 @@ def run_pokeclash_agent(owner_id, *, manual_run=False):
     try:
         context = {"game": "pokeclash", "rules": protocol.RULES, "max_message_length": 180,
                    "allowed_target_ids": []}
-        context.update(protocol.observations(client.read_chat()))
-        prompt = "\n\n".join(part for part in (snapshot[5][:800], snapshot[3][:1198]) if part)
-        decision = providers.generate_decision(snapshot[1], snapshot[2], prompt, context)
+        context.update(protocol.observations(client.read_chat()))				# Les appels réseau se font après la libération du verrou de la base.
+        script_instructions = configuration["script_content"][:800]
+        agent_instructions = configuration["prompt"][:1198]
+        prompt = "\n\n".join(part for part in (script_instructions, agent_instructions) if part)
+        decision = providers.generate_decision(configuration["agent_type"], configuration["model_name"], prompt, context)
         content = decision.message
         if not content:
             _finish(agent.pk, token, "Agent chose to wait.")
@@ -195,22 +201,26 @@ def run_pokeclash_agent(owner_id, *, manual_run=False):
             raise ValidationError("Automated reset messages are blocked. Use manual sending for an intentional reset.")
         with transaction.atomic():
             state = _gateway()
-            current = PokeClashAgent.objects.select_related("owner", "script").get(pk=agent.pk)
+            current_agent = PokeClashAgent.objects.select_related("owner", "script").get(pk=agent.pk)				# L’agent et son script ont pu changer pendant la génération.
             now = timezone.now()
-            if (state.lease_token != token or not state.lease_expires_at or
-                    state.lease_expires_at <= now or _snapshot(current) != snapshot or
-                    not can_control(current.owner) or
-                    (not manual_run and (not current.enabled or state.active_agent_id != current.pk))):
+            can_send_decision = (
+                state.lease_token == token
+                and state.lease_expires_at is not None
+                and state.lease_expires_at > now
+                and _decision_configuration(current_agent) == configuration				# La comparaison porte sur toutes les valeurs du dictionnaire.
+                and can_control(current_agent.owner)
+                and (manual_run or (current_agent.enabled and state.active_agent_id == current_agent.pk))
+            )
+            if not can_send_decision:
                 result = "Configuration changed or the decision lease expired; decision discarded."
                 _finish(agent.pk, token, result)
                 return result
             if not account_ready():
                 raise client.ChatUnavailable("Configure the external account on the server first.")
             _cooldown(state, now)
-            state.last_attempt_at = now
+            state.last_attempt_at = now				# On réserve le délai partagé avant de relâcher le verrou du compte.
             state.save(update_fields=["last_attempt_at"])
-        # Retain the lease throughout the request; shared cooldown blocks human sends too.
-        client.send_message(content)
+        client.send_message(content)				# Le jeton reste réservé pendant l’envoi et le délai s’applique aussi aux envois manuels.
         result = "Request sent. Check the chat for confirmation."
         _finish(agent.pk, token, result)
         return result
@@ -222,8 +232,7 @@ def run_pokeclash_agent(owner_id, *, manual_run=False):
         result = error.messages[0]
     except Exception:
         result = "Agent decision failed. Check server setup; retry is delayed."
-    # Never expose model output, credentials, provider URLs or raw exceptions in status.
-    _finish(agent.pk, token, result, failed=True)
+    _finish(agent.pk, token, result, failed=True)				# Enregistre un message d’erreur prévu pour l’interface et programme la prochaine tentative.
     return result
 
 
