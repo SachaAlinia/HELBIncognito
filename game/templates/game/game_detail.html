@@ -1,8 +1,7 @@
 {% extends "base.html" %}
 {% load crispy_forms_tags %}
 {% block content %}
-  {# Assisted by OpenAI Codex: live controls, private agent settings and results. #}
-  <div class="content-section">
+  <div class="content-section">				{# Avec l’aide d’OpenAI Codex. Commandes en direct, réglages privés de l’agent et résultats. #}
     <h2>{{ game.name }}</h2><p>{{ game.short_description }}</p>
     <ul>
       <li>Rounds: {{ game.total_rounds }}</li>
@@ -94,58 +93,86 @@
   </section>
   {% endfor %}
   <script>
-  // Assisted by OpenAI Codex: safe DOM rendering and dynamic model options.
   const provider = document.getElementById('id_ai_agent_type');
   const model = document.getElementById('id_ai_model_name');
   const choices = document.getElementById('incognito-model-choices');
   if (provider && model && choices) {
-    const catalogue = JSON.parse(choices.textContent);
+    const catalogue = JSON.parse(choices.textContent);				// Avec l’aide d’OpenAI Codex. Le formulaire reçoit les modèles par fournisseur.
     provider.addEventListener('change', () => {
       model.replaceChildren(new Option('Select a model', ''));
-      for (const [value, label] of (catalogue[provider.value] || [])) model.add(new Option(label, value));
+      for (const [value, label] of (catalogue[provider.value] || [])) {
+        model.add(new Option(label, value));
+      }
     });
   }
+
   const timer = document.getElementById('round-countdown');
   function updateCountdown() {
     if (!timer) return;
-    const seconds = Math.max(0, Math.ceil((Date.parse(timer.dataset.deadline) - Date.now()) / 1000));
-    timer.textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+    const millisecondsLeft = Date.parse(timer.dataset.deadline) - Date.now();
+    const secondsLeft = Math.max(0, Math.ceil(millisecondsLeft / 1000));				// Le compteur reste à zéro une fois la manche terminée.
+    const minutes = Math.floor(secondsLeft / 60);
+    const seconds = String(secondsLeft % 60).padStart(2, '0');
+    timer.textContent = minutes + ':' + seconds;
   }
   updateCountdown();
   if (timer) setInterval(updateCountdown, 1000);
+
+  const displayedRound = {% if round %}{{ round.id }}{% else %}null{% endif %};
+  const displayedStatus = '{{ game.status }}';
+  const displayedPlayerCount = {{ players|length }};
+
   async function refreshGame() {
+    const chatStatus = document.getElementById('chat-status');
     try {
       const response = await fetch('{% url "game-state" game.id %}', {cache: 'no-store'});
       if (!response.ok) throw new Error('Game unavailable');
       const data = await response.json();
-      if (data.round_id !== {% if round %}{{ round.id }}{% else %}null{% endif %} || data.status !== '{{ game.status }}' || data.player_count !== {{ players|length }}) {
-        window.location.reload(); return;
+      const roundChanged = data.round_id !== displayedRound;
+      const statusChanged = data.status !== displayedStatus;
+      const playerCountChanged = data.player_count !== displayedPlayerCount;
+      if (roundChanged || statusChanged || playerCountChanged) {
+        window.location.reload();				// Django reconstruit les formulaires et le classement quand la partie change.
+        return;
       }
+
       const chat = document.getElementById('game-chat');
-      if (chat) chat.replaceChildren(...data.messages.map(message => {
-        const row = document.createElement('p');
-        row.textContent = message.alias + ': ' + message.content;
-        return row;
-      }));
+      if (chat) {
+        const rows = document.createDocumentFragment();
+        for (const message of data.messages) {
+          const row = document.createElement('p');
+          row.textContent = message.alias + ': ' + message.content;				// Le navigateur affiche le contenu des messages comme du texte.
+          rows.append(row);
+        }
+        chat.replaceChildren(rows);
+      }
+
+      const savedVoteAlias = data.own_vote_alias;
       const vote = document.getElementById('current-vote');
-      if (vote) vote.textContent = data.own_vote_alias || 'No vote yet';
+      if (vote) vote.textContent = savedVoteAlias || 'No vote yet';
       const messageTargets = document.getElementById('message-targets');
       if (messageTargets) {
-        for (const radio of messageTargets.querySelectorAll('input')) radio.required = !data.own_vote_alias;
-        document.getElementById('message-vote-help').textContent = data.own_vote_alias ? 'A saved vote exists. Select a player to change it or keep your current vote.' : 'Choose another player to send your first message.';
+        for (const radio of messageTargets.querySelectorAll('input')) {
+          radio.required = !savedVoteAlias;				// Un vote enregistré suffit pour envoyer un nouveau message.
+        }
+        document.getElementById('message-vote-help').textContent = savedVoteAlias
+          ? 'A saved vote exists. Select a player to change it or keep your current vote.'
+          : 'Choose another player to send your first message.';
       }
+
       if (data.own_agent) {
         document.getElementById('agent-enabled').textContent = data.own_agent.enabled ? 'enabled' : 'stopped';
         document.getElementById('agent-error').textContent = data.own_agent.error;
-        document.getElementById('agent-last-run').textContent = data.own_agent.last_run_at ? new Date(data.own_agent.last_run_at).toLocaleString() : 'No attempt yet';
+        const lastRun = data.own_agent.last_run_at;
+        document.getElementById('agent-last-run').textContent = lastRun
+          ? new Date(lastRun).toLocaleString()
+          : 'No attempt yet';
       }
-      const status = document.getElementById('chat-status');
-      if (status) status.textContent = '';
+      if (chatStatus) chatStatus.textContent = '';
     } catch (error) {
-      const status = document.getElementById('chat-status');
-      if (status) status.textContent = error.message;
+      if (chatStatus) chatStatus.textContent = error.message;
     }
-    setTimeout(refreshGame, 2000);
+    setTimeout(refreshGame, 2000);				// Attend la fin de la requête avant de programmer la suivante.
   }
   refreshGame();
   </script>
