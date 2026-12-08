@@ -45,24 +45,39 @@ def game_detail(request, game_id):
     round_ = services.advance_game(game.pk)
     game.refresh_from_db()
     players = list(game.game_players.select_related("user").order_by("-total_score", "joined_at"))
-    own_player = next((player for player in players if player.user_id == request.user.pk), None)
+    own_player = None
+    for player in players:
+        if player.user_id == request.user.pk:
+            own_player = player
+            break
     winner = services.unique_leader({player: player.total_score for player in players})
-    own_alias = round_.aliases.filter(player=own_player).first() if round_ and own_player else None
-    own_vote = round_.votes.filter(voter=own_player).first() if round_ and own_player else None
-    aliases = list(round_.aliases.exclude(player__user=request.user)) if round_ else []
-    vote_alias = next((alias.alias for alias in aliases if own_vote and alias.player_id == own_vote.target_id), None)
+
+    aliases_by_player = _round_aliases(round_)
+    own_alias = aliases_by_player.get(own_player.pk) if own_player else None
+    own_vote, vote_alias = _round_vote(round_, own_player, aliases_by_player)
+    aliases = [alias for alias in aliases_by_player.values() if alias != own_alias]				# Le formulaire propose uniquement les alias des autres joueurs.
     agent_form = AgentConfigForm(instance=own_player, user=request.user) if own_player else None
-    return render(
-        request,
-        "game/game_detail.html",
-        {"game": game, "players": players, "winner": winner,
-         "is_player": own_player is not None, "round": round_, "own_player": own_player,
-         "own_alias": own_alias, "own_vote": own_vote, "vote_alias": vote_alias,
-         "agent_form": agent_form, "aliases": aliases,
-         "round_deadline": round_.started_at + timedelta(seconds=game.round_duration_seconds) if round_ else None,
-         "chat": _chat(round_) if round_ else [],
-         "history": _round_history(game, players)},
-    )
+    round_deadline = None
+    if round_ is not None:
+        round_deadline = round_.started_at + timedelta(seconds=game.round_duration_seconds)
+
+    context = {
+        "game": game,
+        "players": players,
+        "winner": winner,
+        "is_player": own_player is not None,
+        "round": round_,
+        "own_player": own_player,
+        "own_alias": own_alias,
+        "own_vote": own_vote,
+        "vote_alias": vote_alias,
+        "agent_form": agent_form,
+        "aliases": aliases,
+        "round_deadline": round_deadline,
+        "chat": _chat(round_, aliases_by_player),
+        "history": _round_history(game, players),
+    }
+    return render(request, "game/game_detail.html", context)
 
 
 @login_required
@@ -80,24 +95,47 @@ def join_game(request, game_id):
 def _round_history(game, players):
     history = []
     rounds = game.rounds.filter(ended_at__isnull=False).select_related("winner__user")
-    for past in rounds.prefetch_related("aliases", "messages"):
-        participants = {alias.player_id for alias in past.aliases.all()}
+    rounds = rounds.prefetch_related("aliases", "messages")				# Charge les alias et les messages en lot pour toutes les manches terminées.
+    for past in rounds:
+        aliases_by_player = _round_aliases(past)
         scores = [
             {
                 "player": player,
-                "participated": player.pk in participants,
+                "participated": player.pk in aliases_by_player,				# Un joueur arrivé plus tard n’a pas d’alias pour cette manche.
                 "points": int(player.pk == past.winner_id),
             }
             for player in players
         ]
-        history.append({"round": past, "chat": _chat(past), "scores": scores})
+        history.append({"round": past, "chat": _chat(past, aliases_by_player), "scores": scores})
     return history
 
 
-def _chat(round_):
-    aliases = {alias.player_id: alias.alias for alias in round_.aliases.all()}
-    return [{"alias": aliases.get(message.author_id, "Anonymous"), "content": message.content}
-            for message in round_.messages.all()]
+def _round_aliases(round_):
+    if round_ is None:
+        return {}
+    return {alias.player_id: alias for alias in round_.aliases.all()}				# Messages et votes désignent les joueurs par leur identifiant.
+
+
+def _round_vote(round_, player, aliases_by_player):
+    if round_ is None or player is None:
+        return None, None
+    vote = round_.votes.filter(voter=player).first()
+    if vote is None:
+        return None, None
+    target_alias = aliases_by_player.get(vote.target_id)
+    return vote, target_alias.alias if target_alias is not None else None
+
+
+def _chat(round_, aliases_by_player):
+    if round_ is None:
+        return []
+
+    chat = []
+    for message in round_.messages.all():
+        author_alias = aliases_by_player.get(message.author_id)
+        name = author_alias.alias if author_alias is not None else "Anonymous"				# Garde le message lisible même si l’alias de l’auteur manque.
+        chat.append({"alias": name, "content": message.content})
+    return chat
 
 
 @login_required
@@ -123,19 +161,28 @@ def state(request, game_id):
     round_ = services.advance_game(game.pk)
     game.refresh_from_db()
     player = game.game_players.filter(user=request.user).first()
-    own_vote = round_.votes.filter(voter=player).first() if round_ and player else None
-    vote_alias = round_.aliases.filter(player_id=own_vote.target_id).first() if own_vote else None
-    response = JsonResponse({"round_id": round_.pk if round_ else None,
-                             "player_count": game.game_players.count(),
-                             "status": game.status, "messages": _chat(round_) if round_ else [],
-                             "own_vote_alias": vote_alias.alias if vote_alias else None,
-                             "own_agent": {"enabled": player.ai_enabled, "error": player.ai_last_error,
-                                           "last_run_at": player.ai_last_run_at} if player else None})
-    response["Cache-Control"] = "no-store"
+    aliases_by_player = _round_aliases(round_)
+    _, vote_alias = _round_vote(round_, player, aliases_by_player)
+    own_agent = None
+    if player is not None:
+        own_agent = {
+            "enabled": player.ai_enabled,
+            "error": player.ai_last_error,
+            "last_run_at": player.ai_last_run_at,
+        }
+
+    response = JsonResponse({
+        "round_id": round_.pk if round_ else None,
+        "player_count": game.game_players.count(),
+        "status": game.status,
+        "messages": _chat(round_, aliases_by_player),
+        "own_vote_alias": vote_alias,
+        "own_agent": own_agent,
+    })
+    response["Cache-Control"] = "no-store"				# Chaque actualisation doit recevoir l’état courant de la partie.
     return response
 
 
-# Assisted by OpenAI Codex: agents can only be configured by their own player.
 @login_required
 @require_POST
 @transaction.atomic
@@ -143,7 +190,7 @@ def configure_agent(request, game_id):
     get_object_or_404(Game, pk=game_id)
     Game.objects.filter(pk=game_id).update(status=F("status"))
     game = Game.objects.select_for_update().get(pk=game_id)
-    player = get_object_or_404(GamePlayer.objects.select_for_update(), game=game, user=request.user)
+    player = get_object_or_404(GamePlayer.objects.select_for_update(), game=game, user=request.user)				# Avec l’aide d’OpenAI Codex. Seul le joueur connecté peut configurer son agent.
     if request.POST.get("action") == "stop":
         player.ai_enabled = False
         _reset_agent_schedule(player)
