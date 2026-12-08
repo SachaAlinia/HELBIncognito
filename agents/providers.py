@@ -37,10 +37,8 @@ def provider_status(agent_type):
 
 
 def _messages(prompt, context):
-    # Worker context is already structured and bounded. This second limit also
-    # protects callers outside that worker. No users/credentials enter it.
     context_json = json.dumps(context, ensure_ascii=False)
-    if len(context_json) > 12000:
+    if len(context_json) > 12000:				# Cette limite s’applique aussi aux appels effectués hors du worker.
         raise AgentProviderError("The agent context exceeds its limit.")
     return [
         {"role": "system", "content": (
@@ -91,6 +89,38 @@ def _load_local(model_name):
     return tokenizer, model
 
 
+def _local_vote(tokenizer, model, game_prompt, message, context):
+    import torch
+
+    targets = context.get("allowed_target_ids", [])[:50]
+    if not targets:
+        return None
+
+    labels = string.ascii_letters[:len(targets)]
+    label_encodings = [tokenizer.encode(label, add_special_tokens=False) for label in labels]
+    if any(len(encoding) != 1 for encoding in label_encodings):				# Chaque lettre doit correspondre à un seul token du vocabulaire.
+        raise AgentProviderError("The local tokenizer cannot encode vote choices.")
+    aliases = {row["player_id"]: row["alias"] for row in context.get("players", [])}
+    choices = "\n".join(f"{label}: player {pk}, alias {aliases.get(pk, '')}"
+                        for label, pk in zip(labels, targets))
+    vote_messages = [
+        {"role": "system", "content": "Choose the player who should receive your vote. Reply ONLY with a candidate letter."},
+        {"role": "user", "content": game_prompt +
+         "\nYour chat message: " + message + "\nVote candidates:\n" + choices +
+         "\nVote candidate letter:"},
+    ]
+    formatted = tokenizer.apply_chat_template(vote_messages, tokenize=False, add_generation_prompt=True)
+    vote_inputs = tokenizer(formatted, return_tensors="pt", truncation=True, max_length=2048)
+    with torch.inference_mode():
+        vote_output = model(**vote_inputs)
+        next_token_scores = vote_output.logits[0, -1]				# La dernière position donne les scores du prochain token pour notre unique prompt.
+    candidate_token_ids = [encoding[0] for encoding in label_encodings]
+    candidate_scores = next_token_scores[candidate_token_ids]				# On compare uniquement les scores des lettres proposées.
+    best_candidate_index = candidate_scores.argmax()				# argmax indique la position du meilleur score parmi les candidats.
+    target_index = int(best_candidate_index.item())				# item() extrait cette position du tenseur pour accéder à la liste Python.
+    return targets[target_index]
+
+
 def _local(model_name, prompt, context):
     """Generate prose, then use model logits to constrain a valid vote.
 
@@ -114,7 +144,8 @@ def _local(model_name, prompt, context):
     )
     if groups:
         local_context += "Observed groups (possibly incomplete):\n" + groups + "\n"
-    local_user = local_context + "\n" + prompt[:2000] + "\nWrite your next chat message:"
+    game_prompt = local_context + "\n" + prompt[:2000]
+    local_user = game_prompt + "\nWrite your next chat message:"
     local_messages = [
         {"role": "system", "content": (
             "You are an anonymous game player. "
@@ -127,38 +158,18 @@ def _local(model_name, prompt, context):
     ]
     formatted = tokenizer.apply_chat_template(local_messages, tokenize=False, add_generation_prompt=True)
     inputs = tokenizer(formatted, return_tensors="pt", truncation=True, max_length=2048)
-    with torch.inference_mode():
+    with torch.inference_mode():				# Le modèle génère le message sans calculer les gradients utilisés à l’entraînement.
         output = model.generate(**inputs, max_new_tokens=80, do_sample=False,
                                 pad_token_id=tokenizer.eos_token_id)
-    raw = tokenizer.decode(output[0][inputs["input_ids"].shape[-1]:], skip_special_tokens=True)
+    output_tokens = output[0]
+    input_token_count = inputs["input_ids"].shape[-1]
+    message_tokens = output_tokens[input_token_count:]				# La sortie contient d’abord les tokens du prompt, puis ceux du message.
+    raw = tokenizer.decode(message_tokens, skip_special_tokens=True)
     message = raw if context.get("game") == "pokeclash" else raw.strip()
     if context.get("game") == "pokeclash" and message.strip() == "[WAIT]":
         message = ""
     message = message[:limit]
-    target = None
-    targets = context.get("allowed_target_ids", [])[:50]
-    if targets:
-        labels = list(string.ascii_letters[:len(targets)])
-        token_ids = [tokenizer.encode(label, add_special_tokens=False) for label in labels]
-        if any(len(ids) != 1 for ids in token_ids):
-            raise AgentProviderError("The local tokenizer cannot encode vote choices.")
-        aliases = {row["player_id"]: row["alias"] for row in context.get("players", [])}
-        choices = "\n".join(f"{label}: player {pk}, alias {aliases.get(pk, '')}"
-                            for label, pk in zip(labels, targets))
-        vote_messages = [
-            {"role": "system", "content": "Choose the player who should receive your vote. Reply ONLY with a candidate letter."},
-            {"role": "user", "content": local_context + "\n" + prompt[:2000] +
-             "\nYour chat message: " + message + "\nVote candidates:\n" + choices +
-             "\nVote candidate letter:"},
-        ]
-        formatted = tokenizer.apply_chat_template(vote_messages, tokenize=False, add_generation_prompt=True)
-        vote_inputs = tokenizer(formatted, return_tensors="pt", truncation=True, max_length=2048)
-        with torch.inference_mode():
-            logits = model(**vote_inputs).logits[0, -1]
-        # This is greedy decoding restricted to valid candidate tokens. Every
-        # selected vote therefore comes from the model, never a random fallback.
-        index = int(logits[[ids[0] for ids in token_ids]].argmax().item())
-        target = targets[index]
+    target = _local_vote(tokenizer, model, game_prompt, message, context)
     return json.dumps({"message": message, "target_id": target}, ensure_ascii=False)
 
 
@@ -198,7 +209,6 @@ def generate_decision(agent_type, model_name, prompt, context):
         output = _local(model_name, prompt, context) if agent_type == "local" else _api(model_name, messages)
     except AgentProviderError:
         raise
-    except Exception:
-        # Providers can include secrets and prompt text in their exceptions.
+    except Exception:				# Les erreurs du fournisseur peuvent contenir des secrets ou le texte du prompt.
         raise AgentProviderError("Model inference failed; check server setup.") from None
     return _parse(output, context)
