@@ -1,4 +1,4 @@
-# HELBIncognito — suivi du projet
+# HELBIncognito — Itération 4
 
 **Sacha ALINIA · BA2 · Programmation Web II · 8 décembre 2026**
 
@@ -29,6 +29,4 @@
 
 **Lancement sous Ubuntu ou WSL** — Depuis la racine du projet, exécuter `bash run.sh`, puis ouvrir [le jeu en local](http://127.0.0.1:8000).
 
-[Rapport d’itération 2](docs/iterations/iteration-2.md) · [Brouillon d’itération 3](docs/iterations/iteration-3-2026-11-14.md) · [Guide PokeClash](docs/pokeclash.md)
-
-La gestion des comptes et la mise en page s’appuient sur le [tutoriel Django de Corey Schafer](https://github.com/CoreyMSchafer/code_snippets/tree/master/Django_Blog). Les contributions assistées par OpenAI Codex sont signalées dans le code.
+La gestion des comptes et la mise en page s’appuient sur le [tutoriel Django de Corey Schafer](https://github.com/CoreyMSchafer/code_snippets/tree/master/Django_Blog).
