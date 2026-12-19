@@ -1,3 +1,4 @@
+# Vérifie les actions accessibles depuis les pages du jeu et les droits des joueurs sur leurs données.
 """HTTP ownership and game-control regressions."""
 from datetime import timedelta
 

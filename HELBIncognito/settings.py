@@ -1,3 +1,4 @@
+# Configure les applications Django, la base de données, les modèles de pages et les fichiers du site.
 """
 Django settings for HELBIncognito project.
 

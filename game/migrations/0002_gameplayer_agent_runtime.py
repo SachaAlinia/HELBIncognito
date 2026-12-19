@@ -1,3 +1,4 @@
+# Ajoute les champs qui permettent de planifier et de suivre les actions de l’agent de chaque joueur.
 from django.db import migrations, models
 
 

@@ -1,3 +1,4 @@
+# Fait avancer les manches à l’expiration du chrono, même quand aucun navigateur n’est connecté.
 """Advance game clocks without a connected browser."""
 import time
 from django.core.management.base import BaseCommand

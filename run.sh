@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Prépare Python et la base de données, puis démarre le serveur, le suivi des manches et les agents.
 # Reproducible Ubuntu startup.
 set -euo pipefail
 cd -- "$(dirname -- "$0")"

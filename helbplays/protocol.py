@@ -1,3 +1,4 @@
+# Extrait les messages du texte reçu et résume les observations disponibles dans le chat.
 """Parse plaintext observations; the remote feed is not a complete game history."""
 from collections import Counter
 

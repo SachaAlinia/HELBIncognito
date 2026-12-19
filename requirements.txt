@@ -1,3 +1,4 @@
+# Liste les dépendances nécessaires au site et fixe leurs versions pour reproduire l’installation.
 Django==5.2.19
 django-crispy-forms==2.7
 Pillow==12.3.0

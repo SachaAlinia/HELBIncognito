@@ -1,3 +1,4 @@
+# Décrit les données conservées pour le compte partagé et les agents PokeClash.
 """Server-side coordination for the personal external account."""
 from django.db import models
 from django.conf import settings

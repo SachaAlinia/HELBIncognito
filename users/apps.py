@@ -1,3 +1,4 @@
+# Configure l’application users et charge les signaux de création de profil au démarrage.
 from django.apps import AppConfig
 
 

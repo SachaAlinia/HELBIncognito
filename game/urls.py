@@ -1,3 +1,4 @@
+# Associe les adresses des parties, des actions de jeu et des scripts aux vues Django.
 from django.urls import path
 
 from . import views

@@ -1,3 +1,4 @@
+# Applique les décisions des agents en respectant les mêmes règles que pour les joueurs humains.
 """Agent actions reuse human services.
 
 Model inference belongs in a separate worker, never in chat polling requests.

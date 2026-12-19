@@ -1,3 +1,4 @@
+# Valide les réglages saisis pour l’agent PokeClash.
 from django import forms
 from agents.providers import MODEL_CHOICES, provider_status
 from game.models import Script

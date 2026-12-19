@@ -1,3 +1,4 @@
+# Valide les informations d’inscription et les modifications du compte et du profil.
 from django import forms
 from django.contrib.auth.models import User
 from django.contrib.auth.forms import UserCreationForm

@@ -1,3 +1,4 @@
+# Vérifie la gestion des profils et des images lors des modifications du compte.
 """Profile regression tests."""
 from unittest.mock import patch
 from django.contrib.auth import get_user_model

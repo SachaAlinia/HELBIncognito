@@ -1,3 +1,4 @@
+# Exécute les agents activés pour Incognito et PokeClash indépendamment des requêtes du navigateur.
 """Run explicitly enabled agents outside HTTP requests."""
 import time
 

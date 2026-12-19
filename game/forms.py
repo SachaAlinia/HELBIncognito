@@ -1,3 +1,4 @@
+# Valide les paramètres de création de partie, les scripts et les réglages des agents.
 from django import forms
 
 from .models import DEFAULT_ROUND_DURATION_SECONDS, MAX_ROUND_DURATION_SECONDS, MIN_ROUND_DURATION_SECONDS, Game, GamePlayer, Script

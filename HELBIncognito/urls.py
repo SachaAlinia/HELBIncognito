@@ -1,3 +1,4 @@
+# Répartit les requêtes entre l’administration, les comptes, le jeu et PokeClash.
 """HELBIncognito URL Configuration
 
 The `urlpatterns` list routes URLs to views. For more information please see:

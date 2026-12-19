@@ -1,4 +1,5 @@
 #!/usr/bin/env python
+# Exécute les commandes Django du projet, notamment les migrations, les tests et le lancement du serveur.
 import os
 import sys
 

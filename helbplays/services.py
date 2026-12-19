@@ -1,3 +1,4 @@
+# Coordonne les envois manuels et automatisés pour respecter les délais du compte partagé.
 """One shared account, cooldown and inference lease for human and model actions."""
 import os
 import uuid

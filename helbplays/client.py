@@ -1,3 +1,4 @@
+# Envoie et récupère les messages du chat PokeClash et signale les erreurs de communication.
 """Only this module knows the external chat protocol."""
 import base64
 from urllib.error import HTTPError, URLError

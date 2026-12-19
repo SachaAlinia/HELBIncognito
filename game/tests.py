@@ -1,3 +1,4 @@
+# Vérifie les règles des parties, notamment le déroulement des manches, les votes et les scores.
 """Game behavior tests."""
 from datetime import timedelta
 from unittest.mock import patch

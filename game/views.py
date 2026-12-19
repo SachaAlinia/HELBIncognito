@@ -1,3 +1,4 @@
+# Traite les requêtes des joueurs et fournit les pages et les données nécessaires au suivi des parties.
 from django.contrib.auth.decorators import login_required
 from datetime import timedelta
 

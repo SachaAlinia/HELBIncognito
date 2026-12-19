@@ -1,3 +1,4 @@
+# Vérifie la lecture du chat, l’envoi de messages et les agents en simulant les échanges externes.
 """No real network traffic in tests."""
 import base64
 from unittest.mock import MagicMock, patch

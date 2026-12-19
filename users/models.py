@@ -1,3 +1,4 @@
+# Associe à chaque compte un profil contenant notamment son image.
 from django.db import models
 from django.conf import settings
 

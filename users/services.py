@@ -1,3 +1,4 @@
+# Enregistre les modifications du compte et du profil et redimensionne les nouvelles images trop grandes.
 """Profile updates and image processing."""
 from django.db import transaction
 from PIL import Image

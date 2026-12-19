@@ -1,3 +1,4 @@
+# Applique les règles du jeu, de l’arrivée des joueurs au calcul des scores en fin de manche.
 """Game rules shared by HTTP views and agents."""
 import secrets
 import string

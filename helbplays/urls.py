@@ -1,3 +1,4 @@
+# Associe les adresses du chat et de la gestion des agents PokeClash aux vues correspondantes.
 from django.urls import path
 from . import views
 

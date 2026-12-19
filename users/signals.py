@@ -1,3 +1,4 @@
+# Crée automatiquement un profil lors de l’enregistrement d’un nouveau compte.
 from django.db.models.signals import post_save
 from django.conf import settings
 from django.dispatch import receiver

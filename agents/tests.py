@@ -1,3 +1,4 @@
+# Vérifie les décisions des agents, les appels aux modèles et la gestion des accès concurrents.
 """Agents must use the same rules as human players."""
 from datetime import timedelta
 from io import StringIO

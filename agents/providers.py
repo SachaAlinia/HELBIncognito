@@ -1,3 +1,4 @@
+# Interroge le modèle local ou l’API Groq et convertit la réponse en décision de jeu.
 """Real, opt-in model providers. Imports do not download weights or call APIs.
 
 Interfaces: https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct

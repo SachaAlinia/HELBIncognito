@@ -1,3 +1,4 @@
+# Expose l’application Django aux serveurs web compatibles avec WSGI.
 """
 WSGI config for HELBIncognito project.
 

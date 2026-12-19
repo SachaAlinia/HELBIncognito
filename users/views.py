@@ -1,3 +1,4 @@
+# Gère l’inscription, la modification du profil personnel et la consultation des profils publics.
 from collections import defaultdict
 from datetime import timedelta
 

@@ -1,3 +1,4 @@
+# Traite les demandes de lecture du chat, d’envoi de messages et de pilotage de l’agent PokeClash.
 """Read-only polling is independent from sending."""
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required

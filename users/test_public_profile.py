@@ -1,3 +1,4 @@
+# Vérifie le calcul et l’affichage des statistiques publiques des joueurs.
 """Truthful public statistics regressions."""
 from datetime import datetime, timezone
 

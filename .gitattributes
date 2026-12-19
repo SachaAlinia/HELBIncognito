@@ -1,1 +1,2 @@
+# Force les fins de ligne Unix pour que Bash puisse lire les scripts sous Linux.
 *.sh text eol=lf

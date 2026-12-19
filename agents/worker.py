@@ -1,3 +1,4 @@
+# Sélectionne les agents qui doivent jouer et vérifie que leur décision reste valable après le calcul.
 """Bounded worker passes; database locks are never held during model inference."""
 import secrets
 from dataclasses import dataclass
