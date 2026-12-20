@@ -13,6 +13,12 @@ if ! .venv/bin/python -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/d
     fi
 fi
 .venv/bin/python -m pip install --disable-pip-version-check -r requirements.txt
+# Install CPU inference by default without blocking the game on a missing wheel.
+if [[ "${HELB_INSTALL_LOCAL:-1}" == 1 ]]; then
+    if ! .venv/bin/python -m pip install --disable-pip-version-check -r requirements-local.txt; then
+        echo "WARNING: Local AI installation failed. Retry bash run.sh with network access." >&2
+    fi
+fi
 .venv/bin/python manage.py migrate --noinput
 .venv/bin/python manage.py tick_games &
 worker_pid=$!
