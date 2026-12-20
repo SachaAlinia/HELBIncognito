@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="docs/helbincognito.png" width="100%" alt="HELBIncognito — jeu de discussion et de vote sous pseudonyme, avec un aperçu illustré d’une manche." />
-</p>
-
 # HELBIncognito
 
 Jeu web multijoueur où chaque manche redistribue les pseudonymes. Les joueurs discutent, votent et voient leur classement évoluer à la fin du chrono. Un agent IA peut jouer à leur place. Le projet intègre aussi **PokeClash**, le chat externe de HELBPlays.
