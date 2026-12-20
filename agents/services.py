@@ -6,7 +6,6 @@ Local/API model providers can supply decisions to these entry points.
 """
 from dataclasses import dataclass
 from game import services as game_services
-from helbplays import services as helbplays_services
 
 
 @dataclass(frozen=True)
@@ -25,8 +24,3 @@ def play_incognito(player, round_id, decision):
         )
     elif decision.target_id is not None:
         game_services.cast_vote(player.game_id, player.user, round_id, decision.target_id)
-
-
-def play_pokeclash(user, decision):
-    if decision.message:
-        return helbplays_services.send_message(user, decision.message)

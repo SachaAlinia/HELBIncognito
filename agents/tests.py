@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.test import override_settings
 from game.models import Game, GamePlayer, Message, Vote
 from game import services as game_services
-from .services import Decision, play_incognito, play_pokeclash
+from .services import Decision, play_incognito
 from . import providers, worker
 
 
@@ -27,12 +27,6 @@ class AgentActionsTests(TestCase):
         play_incognito(player, round_.pk, Decision(message="Hello"))
         with self.assertRaises(ValidationError):
             play_incognito(player, round_.pk, Decision(message="Again"))
-
-    @patch("agents.services.helbplays_services.send_message")
-    def test_external_agent_uses_shared_gateway(self, send):
-        user = get_user_model().objects.create_user("agent")
-        play_pokeclash(user, Decision(message="Hello"))
-        send.assert_called_once_with(user, "Hello")
 
 
 class AgentWorkerTests(TestCase):
