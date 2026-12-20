@@ -40,7 +40,7 @@
       {% if aliases %}
       <fieldset id="message-targets"><legend>Vote with this message</legend>
         <p id="message-vote-help">{% if own_vote %}Your current vote is selected. You can change it.{% else %}Choose another player to send your first message.{% endif %}</p>
-        {% for alias in aliases %}<label class="d-block"><input type="radio" name="target" value="{{ alias.player_id }}" {% if own_vote.target_id == alias.player_id %}checked{% endif %} {% if not own_vote %}required{% endif %}> {{ alias.alias }}</label>{% endfor %}
+        {% for alias in aliases %}<label class="d-block"><input type="radio" name="target" value="{{ alias.alias }}" {% if own_vote.target_id == alias.player_id %}checked{% endif %} {% if not own_vote %}required{% endif %}> {{ alias.alias }}</label>{% endfor %}
       </fieldset>
       {% else %}<p>You can chat alone. A vote will be required once another player joins.</p>{% endif %}
       <button type="submit" name="action" value="message" class="btn btn-primary mt-2">Send message</button>
@@ -49,7 +49,7 @@
     <form method="post" action="{% url 'game-action' game.id %}" class="mt-3">
       {% csrf_token %}<input type="hidden" name="round_id" value="{{ round.id }}">
       <fieldset><legend>Change vote after sending a message</legend>
-        {% for alias in aliases %}<label class="d-block"><input type="radio" name="target" value="{{ alias.player_id }}" {% if own_vote.target_id == alias.player_id %}checked{% endif %} required> {{ alias.alias }}</label>{% endfor %}
+        {% for alias in aliases %}<label class="d-block"><input type="radio" name="target" value="{{ alias.alias }}" {% if own_vote.target_id == alias.player_id %}checked{% endif %} required> {{ alias.alias }}</label>{% endfor %}
       </fieldset>
       <button type="submit" name="action" value="vote" class="btn btn-outline-primary mt-2">Save vote</button>
     </form>

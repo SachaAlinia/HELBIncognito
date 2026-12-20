@@ -1,7 +1,7 @@
 # Sélectionne les agents qui doivent jouer et vérifie que leur décision reste valable après le calcul.
 """Bounded worker passes; database locks are never held during model inference."""
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 
 from django.conf import settings
@@ -23,6 +23,7 @@ class _AgentClaim:
     lease_token: str
     config: tuple
     context: dict
+    targets: dict
 
 
 def _config(player):
@@ -65,22 +66,25 @@ def _claim(player_id):
     player.ai_lease_token = token
     player.ai_lease_until = now + timedelta(seconds=settings.AGENTS_LEASE_SECONDS)				# L'échéance permet la reprise si le worker s'arrête.
     player.save(update_fields=["ai_lease_token", "ai_lease_until"])
-    aliases = list(round_.aliases.order_by("pk").values("player_id", "alias"))
+    aliases = list(round_.aliases.exclude(player=player).order_by("alias").values("player_id", "alias"))
     names = {alias["player_id"]: alias["alias"] for alias in aliases}
+    names[player.pk] = round_.aliases.get(player=player).alias
+    # Only this claim knows which real players the model's choices represent.
+    targets = {i: row["player_id"] for i, row in enumerate(aliases[:50], start=1)}
     messages = list(round_.messages.order_by("-sent_at").values("author_id", "content")[:12])
     context = {
         "game": "incognito", "round": round_.number,
         "rules": "Chat anonymously. Vote for another player to award them a point. A unique vote leader wins the round.",
         "your_alias": names.get(player.pk, ""),
-        "players": aliases[:50],
-        "allowed_target_ids": [row["player_id"] for row in aliases if row["player_id"] != player.pk][:50],
+        "players": [{"player_id": i, "alias": names[pk]} for i, pk in targets.items()],
+        "allowed_target_ids": list(targets),
         "max_message_length": min(game.max_message_length, 2000),
         "messages": [{"alias": names.get(row["author_id"], ""), "message": row["content"][:400]}
                      for row in reversed(messages)],
     }
     return _AgentClaim(
         player=player, round_id=round_.pk, lease_token=token,
-        config=_config(player), context=context,
+        config=_config(player), context=context, targets=targets,
     )
 
 
@@ -104,6 +108,10 @@ def _finish(claim, decision=None, error=""):
         if not error:
             try:
                 with transaction.atomic():				# Un refus annule aussi un éventuel vote déjà enregistré.
+                    if decision.target_id is not None:
+                        if decision.target_id not in claim.targets:
+                            raise ValidationError("Invalid agent vote.")
+                        decision = replace(decision, target_id=claim.targets[decision.target_id])
                     play_incognito(player, claim.round_id, decision)
                 applied = True
             except ValidationError:

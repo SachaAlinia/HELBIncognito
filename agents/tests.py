@@ -45,7 +45,7 @@ class AgentWorkerTests(TestCase):
         GamePlayer.objects.filter(pk=self.player.pk).update(
             ai_enabled=True, ai_agent_type="api", ai_model_name="openai/gpt-oss-20b")
         self.round = self.game.rounds.get()
-        self.decision = Decision(message="Hello", target_id=self.target.pk)
+        self.decision = Decision(message="Hello", target_id=1)
 
     @patch("agents.worker.generate_decision")
     def test_opt_in_and_atomic_vote(self, generate):
@@ -54,6 +54,7 @@ class AgentWorkerTests(TestCase):
         self.assertEqual(Message.objects.count(), 1)
         self.assertEqual(Vote.objects.get().target_id, self.target.pk)
         self.assertEqual(generate.call_count, 1)
+        self.assertEqual(generate.call_args.args[-1]["allowed_target_ids"], [1])
         self.assertNotIn("private", str(generate.call_args))
         worker.run_incognito_agents()
         self.assertEqual(generate.call_count, 1)
@@ -114,7 +115,7 @@ class AgentWorkerTests(TestCase):
 
     @patch("agents.worker.generate_decision")
     def test_invalid_vote_never_posts_message(self, generate):
-        generate.return_value = Decision(message="Hello", target_id=self.player.pk)
+        generate.return_value = Decision(message="Hello", target_id=999)
         worker.run_incognito_agents()
         self.assertFalse(Message.objects.exists())
         self.assertFalse(Vote.objects.exists())

@@ -11,7 +11,7 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .forms import AgentConfigForm, GameForm, ScriptForm
-from .models import Game, GamePlayer, Script
+from .models import Game, GamePlayer, RoundAlias, Script
 from . import services
 
 
@@ -57,6 +57,7 @@ def game_detail(request, game_id):
     own_alias = aliases_by_player.get(own_player.pk) if own_player else None
     own_vote, vote_alias = _round_vote(round_, own_player, aliases_by_player)
     aliases = [alias for alias in aliases_by_player.values() if alias != own_alias]				# Le formulaire propose uniquement les alias des autres joueurs.
+    aliases.sort(key=lambda item: item.alias)  # Avoid exposing join order.
     agent_form = AgentConfigForm(instance=own_player, user=request.user) if own_player else None
     round_deadline = None
     if round_ is not None:
@@ -145,12 +146,19 @@ def action(request, game_id):
     get_object_or_404(Game, pk=game_id)
     try:
         round_id = int(request.POST.get("round_id", ""))
+        target = request.POST.get("target", "")
+        target_id = None
+        if target or request.POST.get("action") == "vote":
+            target_id = RoundAlias.objects.filter(
+                round__game_id=game_id, round_id=round_id, alias=target
+            ).values_list("player_id", flat=True).first()
+            if target_id is None:
+                raise ValidationError("Choose a player in this round.")
         if request.POST.get("action") == "vote":
-            services.cast_vote(game_id, request.user, round_id, int(request.POST.get("target", "")))
+            services.cast_vote(game_id, request.user, round_id, target_id)
         else:
-            target = request.POST.get("target", "")
             services.send_message(game_id, request.user, round_id, request.POST.get("content", ""),
-                                  target_id=int(target) if target else None)
+                                  target_id=target_id)
     except (ValidationError, ValueError) as error:
         messages.error(request, error.messages[0] if isinstance(error, ValidationError) else "Invalid selection.")
     return redirect("game-detail", game_id=game_id)
