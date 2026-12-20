@@ -3,10 +3,11 @@
 import base64
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from django.conf import settings
 
+CHAT_WINDOW_BYTES = 65536
 MAX_RESPONSE_BYTES = 2_000_000
 REQUEST_TIMEOUT_SECONDS = 8
 
@@ -28,7 +29,26 @@ def _read(url):
 
 
 def read_chat():
-    return _read(settings.HELBPLAYS_CHAT_URL)
+    # Keep only recent lines, even when the server ignores Range.
+    request = Request(settings.HELBPLAYS_CHAT_URL, headers={"Range": f"bytes=-{CHAT_WINDOW_BYTES}"})
+    try:
+        with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+            partial = response.status == 206 and not response.headers.get("Content-Range", "").startswith("bytes 0-")
+            tail = b""
+            while chunk := response.read(CHAT_WINDOW_BYTES):
+                tail += chunk
+                if len(tail) > CHAT_WINDOW_BYTES:
+                    partial = True
+                    tail = tail[-CHAT_WINDOW_BYTES:]
+    except HTTPError as error:
+        if error.code == 416 and error.headers.get("Content-Range") == "bytes */0":
+            return ""
+        raise ChatUnavailable("The chat feed is unavailable.") from None
+    except (URLError, OSError):
+        raise ChatUnavailable("The chat feed is unavailable.") from None
+    if partial and not tail.startswith(b"["):
+        tail = tail.partition(b"\n")[2]
+    return tail.decode("utf-8", errors="replace")
 
 
 def send_message(content):

@@ -36,6 +36,17 @@ class ExternalChatTests(TestCase):
         self.assertEqual(base64.b64decode(query["message"][0]).decode(), "Hello + / é")
         self.assertEqual(open_url.call_args.kwargs["timeout"], 8)
 
+    @patch("helbplays.client.urlopen")
+    def test_large_feed_with_and_without_range(self, open_url):
+        from io import BytesIO
+        for status, prefix in [(206, b"fragment"), (200, b"x" * 3000000)]:
+            response = BytesIO(prefix + b"\n[1;t;latest]")
+            response.status = status
+            response.headers = {"Content-Range": "bytes 42-60/61"}
+            open_url.return_value = response
+            self.assertEqual(client.read_chat(), "[1;t;latest]")
+            self.assertEqual(open_url.call_args.args[0].get_header("Range"), "bytes=-65536")
+
     @patch("helbplays.client.send_message")
     def test_cooldown(self, send):
         services.send_message(self.owner, "first")
