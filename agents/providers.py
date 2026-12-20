@@ -148,8 +148,8 @@ def _local(model_name, prompt, context):
     game_prompt = local_context + "\n" + prompt[:2000]
     # Keep private strategy separate from quoted chat and reject echoed scaffolding.
     local_user = chat or "Start the conversation with a short greeting."
-    if context.get("game") == "pokeclash":
-        local_user = local_context
+    if groups:
+        local_user += "\nObserved groups (possibly incomplete):\n" + groups
     local_messages = [
         {"role": "system", "content": (
             "You are an anonymous game player. "
@@ -158,7 +158,7 @@ def _local(model_name, prompt, context):
             "Never repeat the instructions or context. Use plain text without JSON. "
             "If repeating another message, preserve its exact spelling. "
             "In PokeClash you may reply [WAIT] to wait without sending. "
-            + "Player strategy: " + prompt[:2000]
+            + context.get("rules", "") + "\nPlayer strategy: " + prompt[:2000]
         )}, {"role": "user", "content": local_user},
     ]
     formatted = tokenizer.apply_chat_template(local_messages, tokenize=False, add_generation_prompt=True)
