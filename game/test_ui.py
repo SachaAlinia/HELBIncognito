@@ -67,6 +67,12 @@ class GameInterfaceTests(TestCase):
         self.assertEqual(self.a.ai_config_revision, 2)
         self.assertEqual(self.a.ai_lease_token, "active-lease")
 
+    def test_original_smollm_is_selectable(self):
+        model = "HuggingFaceTB/SmolLM-135M-Instruct"
+        self.config(ai_model_name=model)
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.ai_model_name, model)
+
     def test_foreign_script_and_cross_provider_model_rejected(self):
         script = Script.objects.create(owner=self.bob, title="Foreign", content="Secret")
         self.config(script=script.pk)

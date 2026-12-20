@@ -74,7 +74,8 @@ account email and agent settings are not public.
 
 ## Model providers and worker
 
-The local provider uses `HuggingFaceTB/SmolLM2-135M-Instruct` with PyTorch CPU and
+The local provider supports `HuggingFaceTB/SmolLM-135M-Instruct` and
+`HuggingFaceTB/SmolLM2-135M-Instruct` with PyTorch CPU and
 Transformers. The file `requirements-local.txt` pins the tested CPU dependencies:
 `torch==2.14.1+cpu` and `transformers==4.57.6`.
 Imports and readiness checks never load weights; the first explicit local

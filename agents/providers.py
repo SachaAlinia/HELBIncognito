@@ -2,6 +2,7 @@
 """Real, opt-in model providers. Imports do not download weights or call APIs.
 
 Interfaces: https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct
+https://huggingface.co/HuggingFaceTB/SmolLM-135M-Instruct
 https://console.groq.com/docs/api-reference (checked November 2026).
 """
 import importlib.util
@@ -16,7 +17,10 @@ from django.conf import settings
 from .services import Decision
 
 MODEL_CHOICES = {
-    "local": [("HuggingFaceTB/SmolLM2-135M-Instruct", "SmolLM2 135M (CPU)")],
+    "local": [
+        ("HuggingFaceTB/SmolLM2-135M-Instruct", "SmolLM2 135M (CPU)"),
+        ("HuggingFaceTB/SmolLM-135M-Instruct", "SmolLM-135M Instruct (CPU)"),
+    ],
     "api": [("openai/gpt-oss-20b", "GPT OSS 20B (Groq)"),
             ("qwen/qwen3.8-27b", "Qwen 3.8 27B (Groq)")],
 }
