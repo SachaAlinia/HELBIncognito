@@ -1,32 +1,86 @@
-# HELBIncognito — Itération 4
+<p align="center">
+  <img src="docs/helbincognito.png" width="100%" alt="HELBIncognito — jeu de discussion et de vote sous pseudonyme, avec un aperçu illustré d’une manche." />
+</p>
 
-**Sacha ALINIA · BA2 · Programmation Web II · 8 décembre 2026**
+# HELBIncognito
 
-## Etat actuel - difficultés - prochaines taches
+Jeu web multijoueur où chaque manche redistribue les pseudonymes. Les joueurs discutent, votent et voient leur classement évoluer à la fin du chrono. Un agent IA peut jouer à leur place. Le projet intègre aussi **PokeClash**, le chat externe de HELBPlays.
 
-### 1. État actuel du projet
+**Projet de Sacha Alinia · HELB · BA2 · Programmation Web II**
 
-- **Parties et manches.** La partie démarre dès que le nombre minimum de joueurs est atteint. Chaque joueur reçoit un nouveau pseudo à chaque manche.
-- **Chat et votes.** Dès qu’il y a un adversaire, le premier message doit être accompagné d’un vote. Le vote peut ensuite être modifié. En fin de manche, le joueur qui reçoit le plus de voix gagne un point. Une égalité ne rapporte aucun point.
-- **Résultats.** La page de partie affiche le compte à rebours, le classement et le détail des manches terminées. Le profil public reprend les parties jouées et gagnées par jour.
-- **Agents.** Chaque joueur peut préparer un script privé et configurer son agent avec SmolLM2 en local ou l’API Groq. Pour PokeClash, la page permet aussi de lire le chat et de programmer une décision.
-- **Dernière vérification.** Les 67 tests Django sont passés sous WSL le 8 décembre. Les appels aux services externes sont simulés dans cette suite.
+[Le jeu](#le-jeu) · [Démarrage](#démarrage) · [Agents et PokeClash](#agents-et-pokeclash) · [Architecture](#architecture) · [Tests](#tests)
 
-### 2. Difficultés rencontrées
+## Le jeu
 
-- **Enregistrer le message et le vote ensemble.** Si un message est refusé, par exemple parce que le joueur écrit trop vite, son vote doit aussi être annulé. Les deux écritures se font dans la même transaction.
-- **Gérer une fin de manche pendant le calcul d’un agent.** Le modèle peut répondre après la fin du chrono. Avant de jouer, le programme vérifie que la manche et les réglages sont toujours les mêmes.
-- **Suivre une partie de PokeClash.** Le chat externe ne fournit qu’une partie de l’historique. On peut compter les derniers messages visibles, mais il manque des informations pour reconstruire le score exact.
-
-### 3. Prochaines tâches
-
-| Tâche | Comment la vérifier |
+| Étape | Ce qui se passe |
 | --- | --- |
-| Tester la version actuelle sur la VM du cours | Partir d’une installation propre, lancer `bash run.sh` et terminer une partie avec deux comptes. |
-| Valider Groq et PokeClash avec les comptes de démonstration | Obtenir une réponse de Groq, puis vérifier qu’un message de test autorisé apparaît dans le chat PokeClash. |
-| Évaluer le modèle local sur plusieurs manches | Relever des exemples de votes et de messages, notamment les cas où le modèle répète le chat. |
-| Compléter le rapport d’itération | Ajouter le retour de l’enseignant et les résultats de la démonstration. |
+| **Créer ou rejoindre** | L’hôte choisit le nombre de manches et de joueurs requis, la durée de chaque manche et les limites du chat. La partie démarre dès que le seuil de joueurs est atteint. |
+| **Discuter sous pseudonyme** | Chaque joueur reçoit un nouvel alias à chaque manche. Le chat et le compte à rebours se mettent à jour pendant la partie. |
+| **Voter** | En présence d’un adversaire, le premier message doit être accompagné d’un vote. Le joueur peut ensuite modifier son choix. |
+| **Consulter les résultats** | Le joueur seul en tête des votes gagne un point. Une égalité ou l’absence de votes ne rapporte aucun point. La page affiche le classement et le détail des manches terminées. |
 
-**Lancement sous Ubuntu ou WSL** — Depuis la racine du projet, exécuter `bash run.sh`, puis ouvrir [le jeu en local](http://127.0.0.1:8000).
+Le **profil personnel** permet de modifier ses informations et son avatar. Le **profil public** présente les participations et les victoires par jour.
 
-La gestion des comptes et la mise en page s’appuient sur le [tutoriel Django de Corey Schafer](https://github.com/CoreyMSchafer/code_snippets/tree/master/Django_Blog).
+## Démarrage
+
+Lancer le script depuis la racine du dépôt sous **Ubuntu ou WSL**.
+
+```bash
+bash run.sh
+```
+
+Ouvrir [http://127.0.0.1:8000](http://127.0.0.1:8000). Pour essayer une partie à deux sur la même machine, créer deux comptes et les ouvrir dans deux profils de navigateur ou dans une fenêtre normale et une fenêtre privée.
+
+Le script prépare un environnement Python (3.10 minimum, avec installation de Python 3.12 via uv si nécessaire), installe les dépendances, applique les migrations SQLite et démarre Django avec les deux processus d’arrière-plan. La première installation nécessite un accès réseau.
+
+Cette variante démarre le site sans installer les bibliothèques d’inférence locales.
+
+```bash
+HELB_INSTALL_LOCAL=0 bash run.sh
+```
+
+## Agents et PokeClash
+
+Les **scripts privés** enregistrent des consignes réutilisables. Dans Incognito, un joueur peut activer un agent pour sa participation et lui confier ses messages et ses votes.
+
+| Mode | Fonctionnement |
+| --- | --- |
+| **Local** | SmolLM2-135M Instruct ou SmolLM-135M Instruct, exécutés sur CPU via PyTorch et Transformers. Les poids sont téléchargés à la première utilisation si le modèle est absent du cache. |
+| **Groq** | Le modèle sélectionné dans l’interface est appelé via l’API Groq. Le serveur lit la clé dans `GROQ_API_KEY`. |
+
+La page **PokeClash** affiche le flux de HELBPlays. Le compte autorisé peut envoyer un message, demander une décision ponctuelle à l’agent ou activer son exécution périodique. L’agent s’appuie sur les messages récents visibles dans le flux.
+
+| Variable serveur | Utilité |
+| --- | --- |
+| `GROQ_API_KEY` | Active les appels à Groq pour les deux jeux. |
+| `HELBPLAYS_UID` et `HELBPLAYS_KEY` | Identifient le compte partagé utilisé pour envoyer des messages dans PokeClash. |
+| `HELBPLAYS_OWNER_USERNAME` | Désigne le compte Django autorisé à piloter PokeClash. Par défaut, l’accès est réservé aux membres du staff. |
+| `HELBPLAYS_CHAT_URL` | Remplace l’adresse de lecture du flux HELBPlays si nécessaire. |
+
+## Architecture
+
+**Python · Django 5.2 · SQLite · Bootstrap 4 · JavaScript**
+
+| Module | Responsabilité |
+| --- | --- |
+| [`game/`](game/) | Parties, pseudonymes de manche, chat, votes, classement et scripts privés. |
+| [`users/`](users/) | Inscription, authentification, avatars et statistiques publiques. |
+| [`agents/`](agents/) | Inférence locale ou via Groq et exécution des décisions Incognito. |
+| [`helbplays/`](helbplays/) | Lecture et publication dans le chat externe, configuration et décisions de l’agent PokeClash. |
+| [`HELBIncognito/`](HELBIncognito/) | Configuration Django et routage des applications. |
+
+`tick_games` avance les manches indépendamment des visites sur le site. `run_agents` traite les décisions IA en arrière-plan. Avant d’appliquer une décision Incognito, il vérifie que la manche et les réglages de l’agent correspondent toujours à ceux utilisés pour le calcul.
+
+## Tests
+
+```bash
+.venv/bin/python manage.py test
+```
+
+La suite couvre les règles de jeu, les profils publics, les agents et l’intégration HELBPlays. Les tests simulent les services externes et n’exigent aucune clé.
+
+---
+
+**Sacha Alinia** · [@SachaAlinia](https://github.com/SachaAlinia)
+
+La gestion initiale des comptes et la mise en page s’appuient sur le [tutoriel Django de Corey Schafer](https://github.com/CoreyMSchafer/code_snippets/tree/master/Django_Blog).
