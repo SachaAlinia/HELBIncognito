@@ -1,6 +1,7 @@
 # Exclut du suivi Git les données locales, les secrets et les fichiers générés.
 db.sqlite3
 *.sqlite3
+/tmp/
 __pycache__/
 *.py[cod]
 media/profile_pics/
