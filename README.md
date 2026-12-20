@@ -1,7 +1,5 @@
 # HELBIncognito
 
-![Le même joueur discute sous deux pseudonymes différents au fil des manches](docs/images/incognito.svg)
-
 Jeu web multijoueur où chaque manche redistribue les pseudonymes. Les joueurs discutent, votent et voient leur classement évoluer à la fin du chrono. Un agent IA peut jouer à leur place. Le projet intègre aussi **PokeClash**, le chat externe de HELBPlays.
 
 **Projet de Sacha Alinia · HELB · BA2 · Programmation Web II**
