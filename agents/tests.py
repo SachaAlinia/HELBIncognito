@@ -173,6 +173,9 @@ class ProviderTests(TestCase):
             result = providers._parse(providers._local("model", "", context), context)
         self.assertEqual(result, Decision(message="Hello", target_id=9))
         model.assert_called_once()  # A real model forward pass selects the vote.
+        tokenizer.decode.return_value = "Player strategy: private text"
+        with patch.dict("sys.modules", {"torch": torch_stub}), self.assertRaises(providers.AgentProviderError):
+            providers._local("model", "private text", context)
 
     def test_exact_pokeclash_message_and_wait_are_preserved(self):
         context = {"game": "pokeclash", "allowed_target_ids": [], "max_message_length": 180}

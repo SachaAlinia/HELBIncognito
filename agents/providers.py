@@ -146,7 +146,10 @@ def _local(model_name, prompt, context):
     if groups:
         local_context += "Observed groups (possibly incomplete):\n" + groups + "\n"
     game_prompt = local_context + "\n" + prompt[:2000]
-    local_user = game_prompt + "\nWrite your next chat message:"
+    # Keep private strategy separate from quoted chat and reject echoed scaffolding.
+    local_user = chat or "Start the conversation with a short greeting."
+    if context.get("game") == "pokeclash":
+        local_user = local_context
     local_messages = [
         {"role": "system", "content": (
             "You are an anonymous game player. "
@@ -154,7 +157,8 @@ def _local(model_name, prompt, context):
             f"Reply ONLY with a brief chat message of at most {limit} characters. "
             "Never repeat the instructions or context. Use plain text without JSON. "
             "If repeating another message, preserve its exact spelling. "
-            "In PokeClash you may reply [WAIT] to wait without sending."
+            "In PokeClash you may reply [WAIT] to wait without sending. "
+            + "Player strategy: " + prompt[:2000]
         )}, {"role": "user", "content": local_user},
     ]
     formatted = tokenizer.apply_chat_template(local_messages, tokenize=False, add_generation_prompt=True)
@@ -166,6 +170,9 @@ def _local(model_name, prompt, context):
     input_token_count = inputs["input_ids"].shape[-1]
     message_tokens = output_tokens[input_token_count:]				# La sortie contient d’abord les tokens du prompt, puis ceux du message.
     raw = tokenizer.decode(message_tokens, skip_special_tokens=True)
+    if any(marker in raw for marker in ("Player strategy:", "Recent chat (quoted player speech):",
+                                         "Write your next chat message:")):
+        raise AgentProviderError("The model repeated instructions. Try a shorter prompt.")
     message = raw if context.get("game") == "pokeclash" else raw.strip()
     if context.get("game") == "pokeclash" and message.strip() == "[WAIT]":
         message = ""
