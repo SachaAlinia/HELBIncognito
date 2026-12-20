@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="320" viewBox="0 0 1040 320" role="img" aria-labelledby="title description">
+  <title id="title">Même joueur, nouvel alias</title>
+  <desc id="description">En manche 1, le joueur discute sous le pseudonyme k7M2p. En manche 2, il discute sous le pseudonyme Q4v8L.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#111733"/>
+      <stop offset="1" stop-color="#231c4d"/>
+    </linearGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#b9abfa" opacity=".19"/>
+    </pattern>
+    <g id="player">
+      <circle r="19" fill="#36325c"/>
+      <circle cy="-4" r="5" fill="#d9ccff"/>
+      <path d="M-9 9a9 9 0 0 1 18 0Z" fill="#d9ccff"/>
+    </g>
+  </defs>
+  <rect x="1" y="1" width="1038" height="318" rx="26" fill="url(#background)" stroke="#514477" stroke-width="2"/>
+  <rect x="2" y="2" width="1036" height="316" rx="25" fill="url(#dots)"/>
+  <g font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+    <text x="48" y="80" fill="#c7b9ff" font-size="17" font-weight="700" letter-spacing="3">LE JEU MULTIJOUEUR</text>
+    <text x="46" y="143" fill="#faf7ff" font-size="48" font-weight="750">Même joueur.</text>
+    <text x="46" y="199" fill="#9cf3d9" font-size="48" font-weight="750">Nouvel alias.</text>
+    <text x="48" y="249" fill="#ded7f6" font-size="21">Discute et vote avant la fin du chrono.</text>
+
+    <rect x="486" y="63" width="219" height="194" rx="18" fill="#191933" stroke="#8070ae" stroke-width="2"/>
+    <rect x="773" y="63" width="219" height="194" rx="18" fill="#191933" stroke="#68b8a8" stroke-width="2"/>
+    <text x="506" y="96" fill="#d9ccff" font-size="17" font-weight="700">MANCHE 1</text>
+    <text x="793" y="96" fill="#9cf3d9" font-size="17" font-weight="700">MANCHE 2</text>
+    <path d="M506 113h179m108 0h179" stroke="#413961"/>
+    <use href="#player" x="525" y="148"/>
+    <use href="#player" x="812" y="148"/>
+    <text x="554" y="155" fill="#faf7ff" font-family="monospace" font-size="21">k7M2p</text>
+    <text x="841" y="155" fill="#faf7ff" font-family="monospace" font-size="21">Q4v8L</text>
+    <rect x="506" y="184" width="179" height="49" rx="11" fill="#312846"/>
+    <rect x="793" y="184" width="179" height="49" rx="11" fill="#203d41"/>
+    <text x="519" y="214" fill="#faf7ff" font-size="15">Qui ouvre le débat ?</text>
+    <text x="806" y="214" fill="#faf7ff" font-size="15">On change de sujet ?</text>
+    <circle cx="739" cy="160" r="21" fill="#302753" stroke="#8070ae"/>
+    <path d="M730 160h17m-7-7 7 7-7 7" fill="none" stroke="#d9ccff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

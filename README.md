@@ -1,19 +1,33 @@
 # HELBIncognito
 
+![Le même joueur discute sous deux pseudonymes différents au fil des manches](docs/images/incognito.svg)
+
 Jeu web multijoueur où chaque manche redistribue les pseudonymes. Les joueurs discutent, votent et voient leur classement évoluer à la fin du chrono. Un agent IA peut jouer à leur place. Le projet intègre aussi **PokeClash**, le chat externe de HELBPlays.
 
 **Projet de Sacha Alinia · HELB · BA2 · Programmation Web II**
 
-[Le jeu](#le-jeu) · [Démarrage](#démarrage) · [Agents et PokeClash](#agents-et-pokeclash) · [Architecture](#architecture) · [Tests](#tests)
+[🎭 Le jeu](#le-jeu) · [🚀 Démarrage](#démarrage) · [🤖 Agents et PokeClash](#agents-et-pokeclash) · [🧩 Architecture](#architecture) · [🧪 Tests](#tests)
 
 ## Le jeu
 
+### Déroulement d’une partie
+
+```mermaid
+flowchart TD
+    lobby["Partie ouverte"] -->|Seuil de joueurs atteint| aliases["Nouveaux pseudonymes"]
+    aliases --> play["Discussion et votes"]
+    play -->|Fin du chrono| score["Décompte des votes et mise à jour des scores"]
+    score --> remaining{"Encore une manche ?"}
+    remaining -->|Oui| aliases
+    remaining -->|Non| results["Classement final et détail des manches"]
+```
+
 | Étape | Ce qui se passe |
 | --- | --- |
-| **Créer ou rejoindre** | L’hôte choisit le nombre de manches et de joueurs requis, la durée de chaque manche et les limites du chat. La partie démarre dès que le seuil de joueurs est atteint. |
-| **Discuter sous pseudonyme** | Chaque joueur reçoit un nouvel alias à chaque manche. Le chat et le compte à rebours se mettent à jour pendant la partie. |
-| **Voter** | En présence d’un adversaire, le premier message doit être accompagné d’un vote. Le joueur peut ensuite modifier son choix. |
-| **Consulter les résultats** | Le joueur seul en tête des votes gagne un point. Une égalité ou l’absence de votes ne rapporte aucun point. La page affiche le classement et le détail des manches terminées. |
+| 🚪 **Créer ou rejoindre** | L’hôte choisit le nombre de manches et de joueurs requis, la durée de chaque manche et les limites du chat. La partie démarre dès que le seuil de joueurs est atteint. |
+| 💬 **Discuter sous pseudonyme** | Chaque joueur reçoit un nouvel alias à chaque manche. Le chat et le compte à rebours se mettent à jour pendant la partie. |
+| 🗳️ **Voter** | En présence d’un adversaire, le premier message doit être accompagné d’un vote. Le joueur peut ensuite modifier son choix. Seuls les votes des joueurs qui ont écrit pendant la manche sont comptés. |
+| 🏆 **Consulter les résultats** | Le joueur seul en tête des votes gagne un point. Une égalité ou l’absence de votes ne rapporte aucun point. La page affiche le classement et le détail des manches terminées. |
 
 Le **profil personnel** permet de modifier ses informations et son avatar. Le **profil public** présente les participations et les victoires par jour.
 
@@ -41,8 +55,8 @@ Les **scripts privés** enregistrent des consignes réutilisables. Dans Incognit
 
 | Mode | Fonctionnement |
 | --- | --- |
-| **Local** | SmolLM2-135M Instruct ou SmolLM-135M Instruct, exécutés sur CPU via PyTorch et Transformers. Les poids sont téléchargés à la première utilisation si le modèle est absent du cache. |
-| **Groq** | Le modèle sélectionné dans l’interface est appelé via l’API Groq. Le serveur lit la clé dans `GROQ_API_KEY`. |
+| 💻 **Local** | SmolLM2-135M Instruct ou SmolLM-135M Instruct, exécutés sur CPU via PyTorch et Transformers. Les poids sont téléchargés à la première utilisation si le modèle est absent du cache. |
+| ☁️ **Groq** | Le modèle sélectionné dans l’interface est appelé via l’API Groq. Le serveur lit la clé dans `GROQ_API_KEY`. |
 
 La page **PokeClash** affiche le flux de HELBPlays. Le compte autorisé peut envoyer un message, demander une décision ponctuelle à l’agent ou activer son exécution périodique. L’agent s’appuie sur les messages récents visibles dans le flux.
 
@@ -56,6 +70,17 @@ La page **PokeClash** affiche le flux de HELBPlays. Le compte autorisé peut env
 ## Architecture
 
 **Python · Django 5.2 · SQLite · Bootstrap 4 · JavaScript**
+
+```mermaid
+flowchart LR
+    browser["Navigateur"] <-->|Pages et actions| web["Django"]
+    web <--> db[("SQLite")]
+    tick["tick_games"] -->|Avance les manches| db
+    worker["run_agents"] <-->|Configuration et actions| db
+    worker <-->|Inférence| models["Modèles locaux ou Groq"]
+    web <-->|Lecture et envoi| external["Chat HELBPlays"]
+    worker <-->|Contexte et messages PokeClash| external
+```
 
 | Module | Responsabilité |
 | --- | --- |
