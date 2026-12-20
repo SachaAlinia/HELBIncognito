@@ -22,7 +22,9 @@ retain that foundation. The original blog application has been replaced by `game
 
 The creator joins automatically. Reaching the configured minimum starts the first
 round; a late join receives an alias in the current round. Each new round generates
-fresh aliases. A message with another player present requires either a saved vote
+fresh aliases. The browser submits the alias text for the current round.
+The worker numbers opponents in alias order for each decision and keeps the
+mapping to database IDs on the server. A message with another player present requires either a saved vote
 or a valid target submitted with that message. Combined vote/message creation is
 atomic: an invalid message, expired round, invalid target or cooldown violation
 cannot leave a partial vote. A solo player may chat without a vote; after another
@@ -73,7 +75,7 @@ account email and agent settings are not public.
 ## Model providers and worker
 
 The local provider uses `HuggingFaceTB/SmolLM2-135M-Instruct` with PyTorch CPU and
-Transformers. Optional `requirements-local.txt` pins the tested CPU dependencies:
+Transformers. The file `requirements-local.txt` pins the tested CPU dependencies:
 `torch==2.14.1+cpu` and `transformers==4.57.6`.
 Imports and readiness checks never load weights; the first explicit local
 inference downloads them. API mode uses Groq with `GROQ_API_KEY` from the server
@@ -119,6 +121,9 @@ a nonstaff user. When unset, active staff users are trusted operators. Only one
 agent can control the shared external account at a time. No credential goes to
 the browser, a prompt or the database.
 
+The client requests the last 64 KiB of the chat via HTTP Range. If the server
+returns a complete file, the client retains only the tail while streaming it.
+The page shows up to 100 messages and the agent observes up to 20.
 The default read endpoint is `https://helbplays2627.alwaysdata.net/chat.txt`; sends
 use the same 2627 host. A different read URL may be configured through
 `HELBPLAYS_CHAT_URL`. Feed parsing preserves semicolons inside messages and never
@@ -135,16 +140,15 @@ queues work for the worker instead of running inference in an HTTP request.
 
 ## Running and validation limits
 
-See the [README](../README.md) for Ubuntu/WSL setup and commands. Python 3.10+
-and working venv/pip support are required. `run.sh` starts both `tick_games` and
-`run_agents` alongside Django's development server and stops its child workers
-when exiting. It applies committed migrations rather than creating new ones.
-
-`requirements.txt` is currently entirely commented. Dependency point 1 is outside
-this intervention's scope, so the file remains unchanged. A fresh
-installation cannot rely on that file yet. Existing validation uses the already
-populated WSL virtual environment. `requirements-local.txt` is optional and must
-be installed explicitly for local inference.
+Run `bash run.sh` from the directory containing `manage.py`. On Ubuntu,
+the script uses Python 3.10+ with venv support or bootstraps Python 3.12
+through uv using system pip. The first setup requires network access.
+It installs `requirements.txt` and the CPU packages in `requirements-local.txt`,
+applies migrations, starts the two workers and serves Django on 127.0.0.1:8000.
+If CPU packages fail to install, the script prints a warning and continues
+with the web application. Retry `bash run.sh` to install missing packages.
+Use `HELB_INSTALL_LOCAL=0 bash run.sh` to skip CPU installation explicitly.
+Run `.venv/bin/python manage.py test` to verify the application.
 
 Environment variables are read from the process; `.env` is ignored by Git but
 is not loaded automatically. Restart both web and worker processes after changing
