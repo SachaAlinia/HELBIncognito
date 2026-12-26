@@ -6,4 +6,5 @@ class UsersConfig(AppConfig):
     name = 'users'
 
     def ready(self):
+        # L'import enregistre le récepteur post_save une fois les modèles disponibles.
         import users.signals

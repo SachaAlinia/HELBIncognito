@@ -1,4 +1,6 @@
-"""Regression tests for personal profiles and public player statistics."""
+"""Vérifie les profils personnels, la déconnexion et les statistiques publiques."""
+# Préparation des dates et vérification du graphique simplifiées avec OpenAI Codex.
+
 from datetime import datetime, timezone
 from unittest.mock import patch
 
@@ -40,8 +42,12 @@ class PublicProfileTests(TestCase):
         self.finished = datetime(2026, 10, 3, 12, tzinfo=timezone.utc)
 
     def participation(self, name, status, alice_score, bob_score):
-        game = Game.objects.create(name=name, creator=self.alice, status=status,
-                                   finished_at=self.finished if status == Game.Status.FINISHED else None)
+        game = Game.objects.create(
+            name=name,
+            creator=self.alice,
+            status=status,
+            finished_at=self.finished if status == Game.Status.FINISHED else None,
+        )
         alice = GamePlayer.objects.create(game=game, user=self.alice, total_score=alice_score)
         GamePlayer.objects.create(game=game, user=self.bob, total_score=bob_score)
         GamePlayer.objects.filter(pk=alice.pk).update(joined_at=self.joined)
@@ -53,13 +59,16 @@ class PublicProfileTests(TestCase):
         self.participation("Loss", Game.Status.FINISHED, 0, 1)
         self.participation("Still playing", Game.Status.IN_PROGRESS, 4, 0)
         self.participation("Waiting", Game.Status.WAITING, 0, 0)
-        # Creating a game without joining it does not count as participation.
+        # Seule une participation enregistrée compte dans le graphique.
         Game.objects.create(name="Created only", creator=self.alice)
         response = self.client.get(reverse("public-profile", args=[self.alice.pk]))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["games_played"], 5)
         self.assertEqual(response.context["games_won"], 1)
-        self.assertEqual([(row["played"], row["won"]) for row in response.context["daily_stats"]], [(5, 0), (0, 0), (0, 1)])
+        # Le 2 octobre reste visible entre les inscriptions du 1er et la victoire du 3.
+        stats = response.context["daily_stats"]
+        daily_counts = [(row["played"], row["won"]) for row in stats]
+        self.assertEqual(daily_counts, [(5, 0), (0, 0), (0, 1)])
         self.assertNotContains(response, "private@example.com")
         self.assertContains(response, "daily-chart")
 

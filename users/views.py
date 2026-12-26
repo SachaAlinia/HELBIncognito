@@ -1,98 +1,119 @@
-# Gère l’inscription, la modification du profil personnel et la consultation des profils publics.
-from collections import defaultdict
+"""Inscription, profil personnel et statistiques publiques."""
+# Formulaires, traitement de l'avatar et calcul du graphique simplifiés avec OpenAI Codex.
+
+from collections import Counter
 from datetime import timedelta
 
-from django.shortcuts import get_object_or_404, render, redirect
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.contrib.auth import get_user_model
+from django.contrib.auth.decorators import login_required
 from django.db import transaction
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from PIL import Image
+
 from game.models import Game, GamePlayer
-from game.services import unique_leader
-from .forms import UserRegisterForm, UserUpdateForm, ProfileUpdateForm
+from game.services import game_winner
+from .forms import ProfileUpdateForm, UserRegisterForm, UserUpdateForm
 from .models import Profile
+
+AVATAR_SIZE = 300
+CHART_HEIGHT = 120
 
 
 def register(request):
-    if request.method == 'POST':
-        form = UserRegisterForm(request.POST)
-        if form.is_valid():
-            form.save()
-            messages.success(request, f'Your account has been created! You are now able to log in')
-            return redirect('login')
-    else:
-        form = UserRegisterForm()
-    return render(request, 'users/register.html', {'form': form})
+    data = request.POST if request.method == "POST" else None
+    form = UserRegisterForm(data)
+    if request.method == "POST" and form.is_valid():
+        # Le signal de users/signals.py crée le profil en même temps que le compte.
+        form.save()
+        messages.success(request, "Your account has been created! You are now able to log in")
+        return redirect("login")
+    return render(request, "users/register.html", {"form": form})
 
 
 @transaction.atomic
 def update_profile(user_form, profile_form):
+    """Enregistrer les deux formulaires ensemble et limiter la taille d'un nouvel avatar."""
     user_form.save()
     profile = profile_form.save()
-    # Never open the avatar when only account details have changed.
-    if "image" in profile_form.changed_data and profile.image:
-        with Image.open(profile.image.path) as image:
-            if image.height > 300 or image.width > 300:
-                image.thumbnail((300, 300))
-                image.save(profile.image.path)
+    if "image" not in profile_form.changed_data or not profile.image:
+        return profile
+
+    with Image.open(profile.image.path) as image:
+        if image.height > AVATAR_SIZE or image.width > AVATAR_SIZE:
+            # thumbnail conserve les proportions de l'image.
+            image.thumbnail((AVATAR_SIZE, AVATAR_SIZE))
+            image.save(profile.image.path)
     return profile
 
 
 @login_required
 def profile(request):
-    Profile.objects.get_or_create(user=request.user)
-    if request.method == 'POST':
-        u_form = UserUpdateForm(request.POST, instance=request.user)
-        p_form = ProfileUpdateForm(request.POST,
-                                   request.FILES,
-                                   instance=request.user.profile)
-        if u_form.is_valid() and p_form.is_valid():
-            update_profile(u_form, p_form)
-            messages.success(request, f'Your account has been updated!')
-            return redirect('profile')
+    # Les anciens comptes peuvent avoir été créés avant l'ajout du signal.
+    user_profile, _ = Profile.objects.get_or_create(user=request.user)
+    submitted = request.method == "POST"
+    data = request.POST if submitted else None
+    files = request.FILES if submitted else None
+    user_form = UserUpdateForm(data, instance=request.user)
+    profile_form = ProfileUpdateForm(data, files, instance=user_profile)
 
-    else:
-        u_form = UserUpdateForm(instance=request.user)
-        p_form = ProfileUpdateForm(instance=request.user.profile)
+    if submitted and user_form.is_valid() and profile_form.is_valid():
+        update_profile(user_form, profile_form)
+        messages.success(request, "Your account has been updated!")
+        return redirect("profile")
 
-    context = {
-        'u_form': u_form,
-        'p_form': p_form
-    }
-
-    return render(request, 'users/profile.html', context)
+    context = {"u_form": user_form, "p_form": profile_form}
+    return render(request, "users/profile.html", context)
 
 
-# Public daily participation and unique final winners.
+def _daily_stats(played, won):
+    """Préparer une ligne par jour, y compris les jours sans activité."""
+    if not played:
+        return []
+
+    dates = list(played) + list(won)
+    day = min(dates)
+    last_day = max(dates)
+    # Les deux séries utilisent la même échelle pour comparer les hauteurs.
+    highest = max(list(played.values()) + list(won.values()))
+    rows = []
+    while day <= last_day:
+        rows.append({
+            "date": day,
+            "played": played[day],
+            "won": won[day],
+            "played_height": played[day] * CHART_HEIGHT / highest,
+            "won_height": won[day] * CHART_HEIGHT / highest,
+        })
+        day += timedelta(days=1)
+    return rows
+
+
 def public_profile(request, user_id):
     player_user = get_object_or_404(get_user_model(), pk=user_id)
-    daily = defaultdict(lambda: {"played": 0, "won": 0})
-    participations = GamePlayer.objects.filter(user=player_user).select_related("game").prefetch_related("game__game_players")
-    wins = 0
+    participations = (
+        GamePlayer.objects.filter(user=player_user)
+        .select_related("game")
+        .prefetch_related("game__game_players")
+    )
+
+    # Counter renvoie zéro pour une date encore absente du compteur.
+    played = Counter()
+    won = Counter()
     for participation in participations:
-        joined_day = timezone.localtime(participation.joined_at).date()
-        daily[joined_day]["played"] += 1
+        played[timezone.localdate(participation.joined_at)] += 1
         game = participation.game
         if game.status != Game.Status.FINISHED or not game.finished_at:
             continue
-        scores = {player.pk: player.total_score for player in game.game_players.all()}
-        if unique_leader(scores) == participation.pk:
-            daily[timezone.localtime(game.finished_at).date()]["won"] += 1
-            wins += 1
-    # Zero days stay visible; played and wins have independent, explicit dates.
-    rows = []
-    if daily:
-        day, end = min(daily), max(daily)
-        maximum = max(max(counts.values()) for counts in daily.values()) or 1
-        while day <= end:
-            counts = daily.get(day, {"played": 0, "won": 0})
-            rows.append({"date": day, **counts,
-                         "played_height": counts["played"] * 120 / maximum,
-                         "won_height": counts["won"] * 120 / maximum})
-            day += timedelta(days=1)
-    return render(request, "users/public_profile.html", {
-        "player_user": player_user, "daily_stats": rows,
-        "games_played": sum(row["played"] for row in rows), "games_won": wins,
-    })
+        # Une partie peut se terminer un autre jour que celui de l'inscription.
+        if game_winner(game.game_players.all()) == participation:
+            won[timezone.localdate(game.finished_at)] += 1
+
+    context = {
+        "player_user": player_user,
+        "daily_stats": _daily_stats(played, won),
+        "games_played": sum(played.values()),
+        "games_won": sum(won.values()),
+    }
+    return render(request, "users/public_profile.html", context)

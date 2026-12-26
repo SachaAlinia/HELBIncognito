@@ -4,6 +4,7 @@ from django.conf import settings
 
 
 class Profile(models.Model):
+    # OneToOneField permet de passer directement du compte à user.profile.
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     image = models.ImageField(default='default.jpg', upload_to='profile_pics')
 
