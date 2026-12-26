@@ -1,20 +1,23 @@
-# Vérifie les décisions des agents, les appels aux modèles et la gestion des accès concurrents.
-"""Agents must use the same rules as human players."""
+"""Tests des agents avec des fournisseurs simulés, sans requête vers une API."""
+# Description des tests et simulation du vote local simplifiées avec OpenAI Codex.
+
+import json
 from datetime import timedelta
 from io import StringIO
 from types import SimpleNamespace
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
+
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.test import TestCase, TransactionTestCase
-from django.db import connection
 from django.core.management import call_command
+from django.db import connection
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
-from django.test import override_settings
-from game.models import Game, GamePlayer, Message, Vote
+
 from game import services as game_services
-from .services import Decision, play_incognito
+from game.models import Game, GamePlayer, Message, Vote
 from . import providers, worker
+from .services import Decision, play_incognito
 
 
 class AgentActionsTests(TestCase):
@@ -23,10 +26,10 @@ class AgentActionsTests(TestCase):
         game = Game.objects.create(name="Agent game", creator=user, min_players=1)
         player = game_services.join_game(game.pk, user)
         player.ai_enabled = True
-        round_ = game.rounds.get()
-        play_incognito(player, round_.pk, Decision(message="Hello"))
+        current_round = game.rounds.get()
+        play_incognito(player, current_round.pk, Decision(message="Hello"))
         with self.assertRaises(ValidationError):
-            play_incognito(player, round_.pk, Decision(message="Again"))
+            play_incognito(player, current_round.pk, Decision(message="Again"))
 
 
 class AgentWorkerTests(TestCase):
@@ -70,6 +73,7 @@ class AgentWorkerTests(TestCase):
         def disable(*args):
             GamePlayer.objects.filter(pk=self.player.pk).update(ai_enabled=False, ai_config_revision=1)
             return self.decision
+
         generate.side_effect = disable
         self.assertEqual(worker.run_incognito_agents(), 0)
         self.assertFalse(Message.objects.exists())
@@ -80,13 +84,16 @@ class AgentWorkerTests(TestCase):
     @patch("agents.worker.generate_decision")
     def test_stale_round_discards_inflight_decision(self, generate):
         def expire(*args):
-            self.game.rounds.update(started_at=timezone.now() - timedelta(seconds=121))
+            elapsed = timedelta(seconds=self.game.round_duration_seconds + 1)
+            self.game.rounds.update(started_at=timezone.now() - elapsed)
             return self.decision
+
         generate.side_effect = expire
         self.assertEqual(worker.run_incognito_agents(), 0)
         self.assertFalse(Message.objects.exists())
 
     def test_atomic_lease_and_fencing(self):
+        # Après expiration du premier jeton, seul le second processus peut agir.
         first = worker._claim(self.player.pk)
         self.assertIsNotNone(first)
         self.assertIsNone(worker._claim(self.player.pk))
@@ -128,8 +135,11 @@ class ProviderTests(TestCase):
     @override_settings(GROQ_API_KEY="test-secret")
     @patch("agents.providers.urlopen")
     def test_real_api_payload_and_response_interface(self, urlopen):
-        urlopen.return_value.__enter__.return_value.read.return_value = (
-            b'{"choices":[{"message":{"content":"{\\"message\\":\\"Hi\\",\\"target_id\\":7}"}}]}')
+        # L'API place la décision JSON dans le texte de sa première réponse.
+        decision = json.dumps({"message": "Hi", "target_id": 7})
+        payload = {"choices": [{"message": {"content": decision}}]}
+        response = urlopen.return_value.__enter__.return_value
+        response.read.return_value = json.dumps(payload).encode("utf-8")
         result = providers.generate_decision("api", "openai/gpt-oss-20b", "Be kind", self.context)
         self.assertEqual(result, Decision(message="Hi", target_id=7))
         request = urlopen.call_args.args[0]
@@ -159,14 +169,17 @@ class ProviderTests(TestCase):
         tokenizer.decode.return_value = "Hello everyone"
         tokenizer.encode.side_effect = lambda label, **kwargs: [ord(label)]
         model.generate.return_value = [[0, 1, 2, 3]]
-        model.return_value.logits.__getitem__.return_value.__getitem__.return_value.argmax.return_value.item.return_value = 1
+        # Le faux modèle choisit la seconde lettre, associée au joueur 9.
+        scores = model.return_value.logits.__getitem__.return_value
+        candidate_scores = scores.__getitem__.return_value
+        candidate_scores.argmax.return_value.item.return_value = 1
         load.return_value = tokenizer, model
         context = {"game": "incognito", "allowed_target_ids": [7, 9],
                    "max_message_length": 5, "players": []}
         with patch.dict("sys.modules", {"torch": torch_stub}):
             result = providers._parse(providers._local("model", "", context), context)
         self.assertEqual(result, Decision(message="Hello", target_id=9))
-        model.assert_called_once()  # A real model forward pass selects the vote.
+        model.assert_called_once()
         tokenizer.decode.return_value = "Player strategy: private text"
         with patch.dict("sys.modules", {"torch": torch_stub}), self.assertRaises(providers.AgentProviderError):
             providers._local("model", "private text", context)
@@ -185,9 +198,12 @@ class InferenceTransactionTests(TransactionTestCase):
         player = game_services.join_game(game.pk, user)
         GamePlayer.objects.filter(pk=player.pk).update(
             ai_enabled=True, ai_agent_type="api", ai_model_name="openai/gpt-oss-20b")
+
+        # Pendant le calcul, la réservation existe mais le verrou de la base est libéré.
         def decide(*args):
             self.assertFalse(connection.in_atomic_block)
             self.assertTrue(GamePlayer.objects.get(pk=player.pk).ai_lease_token)
             return Decision(message="Hello")
+
         generate.side_effect = decide
         self.assertEqual(worker.run_incognito_agents(), 1)
