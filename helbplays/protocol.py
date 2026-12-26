@@ -1,12 +1,20 @@
-# Extrait les messages du texte reçu et résume les observations disponibles dans le chat.
-"""Parse plaintext observations; the remote feed is not a complete game history."""
+"""Lecture des messages publics de PokeClash et résumé pour l'agent."""
+# Découpage des lignes et regroupement des derniers messages avec OpenAI Codex.
+
 from collections import Counter
 
+MIN_INTERVAL_SECONDS = 10
 MAX_MESSAGES = 100
 MAX_MESSAGE_LENGTH = 2000
+MAX_LABEL_LENGTH = 100
+AGENT_HISTORY_SIZE = 20
+AGENT_MESSAGE_LENGTH = 180
+AGENT_LABEL_LENGTH = 40
+MAX_GROUPS = 8
 
 
 def parse_chat(content, limit=MAX_MESSAGES):
+    """Lire les lignes au format [identifiant;date;message] du service externe."""
     messages = []
     ignored = 0
     for line in content.splitlines():
@@ -16,30 +24,46 @@ def parse_chat(content, limit=MAX_MESSAGES):
         if not (line.startswith("[") and line.endswith("]")):
             ignored += 1
             continue
+
+        # Après les deux premiers séparateurs, les points-virgules font partie du texte.
         fields = line[1:-1].split(";", 2)
         if len(fields) != 3 or not fields[0].strip() or not fields[1].strip():
             ignored += 1
             continue
         uid, timestamp, message = fields
-        messages.append({"uid": uid.strip()[:100], "timestamp": timestamp.strip()[:100],
-                         "message": message[:MAX_MESSAGE_LENGTH]})
-    return {"messages": messages[-limit:], "ignored_lines": ignored,
-            "history_complete": False, "round_start": None, "scores": None}
+        messages.append({
+            "uid": uid.strip()[:MAX_LABEL_LENGTH],
+            "timestamp": timestamp.strip()[:MAX_LABEL_LENGTH],
+            "message": message[:MAX_MESSAGE_LENGTH],
+        })
+
+    # Le flux peut commencer en milieu de manche. Il ne suffit donc pas à établir le score.
+    return {
+        "messages": messages[-limit:],
+        "ignored_lines": ignored,
+        "history_complete": False,
+        "round_start": None,
+        "scores": None,
+    }
 
 
 def observations(content):
-    parsed = parse_chat(content, limit=20)
-    for message in parsed["messages"]:
-        message["uid"] = message["uid"][:40]
-        message["timestamp"] = message["timestamp"][:40]
-        message["message"] = message["message"][:180]
+    """Résumer les groupes visibles parmi les messages récents."""
+    parsed = parse_chat(content, limit=AGENT_HISTORY_SIZE)
     latest = {}
-    for message in parsed["messages"]:
-        latest[message["uid"]] = message["message"]
-    # These counts deliberately span the visible window, not an asserted current round.
+    for entry in parsed["messages"]:
+        # Chaque nouvel envoi remplace le précédent pour cet identifiant.
+        # Comparer les textes exacts avant de raccourcir les extraits destinés au modèle.
+        latest[entry["uid"]] = entry["message"]
+        entry["uid"] = entry["uid"][:AGENT_LABEL_LENGTH]
+        entry["timestamp"] = entry["timestamp"][:AGENT_LABEL_LENGTH]
+        entry["message"] = entry["message"][:AGENT_MESSAGE_LENGTH]
+
     groups = Counter(latest.values())
-    parsed["latest_observed_groups"] = [{"message": text, "count": count}
-                                         for text, count in groups.most_common(8)]
+    parsed["latest_observed_groups"] = [
+        {"message": text[:AGENT_MESSAGE_LENGTH], "count": count}
+        for text, count in groups.most_common(MAX_GROUPS)
+    ]
     parsed["observation_note"] = (
         "The feed may be truncated. These are the last observed messages per UID in "
         "the visible window, not verified current-round groups. Round start and scores are unknown."

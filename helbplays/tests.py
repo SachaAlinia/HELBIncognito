@@ -1,23 +1,26 @@
-# Vérifie la lecture du chat, l’envoi de messages et les agents en simulant les échanges externes.
-"""No real network traffic in tests."""
+"""Tests de PokeClash avec un faux serveur HTTP et des réponses de modèle simulées."""
+
 import base64
+import json
+from datetime import timedelta
+from io import BytesIO
 from unittest.mock import MagicMock, patch
-from urllib.parse import parse_qs, urlsplit
 from urllib.error import URLError
+from urllib.parse import parse_qs, urlsplit
+
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import TestCase, override_settings
 from django.urls import reverse
-from . import client, services
-from .models import GatewayState, PokeClashAgent
-from . import protocol
-from .forms import AgentForm
-from game.models import Script
-from agents.services import Decision
-from agents.providers import AgentProviderError, MODEL_CHOICES
 from django.utils import timezone
-from datetime import timedelta
-import json
+
+from agents.providers import AgentProviderError, MODEL_CHOICES
+from agents.services import Decision
+from game.models import Script
+from . import client, protocol, services
+from .forms import AgentForm
+from .models import GatewayState, PokeClashAgent
+
 
 @override_settings(HELBPLAYS_UID="123", HELBPLAYS_KEY="private-test-key")
 class ExternalChatTests(TestCase):
@@ -38,7 +41,6 @@ class ExternalChatTests(TestCase):
 
     @patch("helbplays.client.urlopen")
     def test_large_feed_with_and_without_range(self, open_url):
-        from io import BytesIO
         for status, prefix in [(206, b"fragment"), (200, b"x" * 3000000)]:
             response = BytesIO(prefix + b"\n[1;t;latest]")
             response.status = status
@@ -87,6 +89,18 @@ class ProtocolTests(TestCase):
         self.assertIsNone(data["round_start"])
         self.assertIsNone(data["scores"])
 
+    # Test ajouté avec OpenAI Codex pour contrôler le regroupement avant troncature.
+    def test_only_exact_last_messages_form_a_group(self):
+        prefix = "a" * protocol.AGENT_MESSAGE_LENGTH
+        feed = "\n".join([
+            "[1;t;old]",
+            f"[1;t;{prefix}x]",
+            f"[2;t;{prefix}y]",
+            f"[3;t;{prefix}x]",
+        ])
+        groups = protocol.observations(feed)["latest_observed_groups"]
+        self.assertEqual([group["count"] for group in groups], [2, 1])
+
     def test_context_bounded_and_counts_are_only_observations(self):
         content = "\n".join(f"[{'u'*100}{i};{'t'*100};{'a'*2000}{i}]" for i in range(100))
         context = protocol.observations(content)
@@ -102,13 +116,14 @@ class PokeClashAgentTests(TestCase):
         self.owner = get_user_model().objects.create_user("owner", is_staff=True)
         self.other = get_user_model().objects.create_user("other", is_staff=True)
         self.visitor = get_user_model().objects.create_user("visitor")
-        self.agent = PokeClashAgent.objects.create(owner=self.owner, enabled=True,
-            model_name=MODEL_CHOICES["local"][0][0])
+        self.agent = PokeClashAgent.objects.create(
+            owner=self.owner, enabled=True, model_name=MODEL_CHOICES["local"][0][0]
+        )
         GatewayState.objects.create(pk=1, active_agent=self.agent)
 
     def config(self, **changes):
-        data = {field: getattr(self.agent, field) for field in
-                ("enabled", "agent_type", "model_name", "prompt", "script", "interval_seconds")}
+        fields = ("enabled", "agent_type", "model_name", "prompt", "script", "interval_seconds")
+        data = {field: getattr(self.agent, field) for field in fields}
         data.update(changes)
         return data
 
@@ -148,6 +163,7 @@ class PokeClashAgentTests(TestCase):
         def generate(*args):
             services.save_agent(self.owner, self.config(enabled=False))
             return Decision(message="blue")
+
         with patch("agents.providers.generate_decision", side_effect=generate):
             self.assertIn("discarded", services.run_pokeclash_agents()[0])
         send.assert_not_called()
@@ -158,9 +174,12 @@ class PokeClashAgentTests(TestCase):
         script = Script.objects.create(owner=self.owner, title="Strategy", content="blue")
         self.agent.script = script
         self.agent.save()
+
+        # On modifie le script pendant que le modèle prépare sa réponse.
         def generate(*args):
             Script.objects.filter(pk=script.pk).update(content="green")
             return Decision(message="blue")
+
         with patch("agents.providers.generate_decision", side_effect=generate):
             self.assertIn("discarded", services.run_pokeclash_agents()[0])
         send.assert_not_called()
@@ -172,6 +191,7 @@ class PokeClashAgentTests(TestCase):
         def generate(*args):
             services.send_message(self.owner, "human")
             return Decision(message="blue")
+
         with patch("agents.providers.generate_decision", side_effect=generate):
             self.assertIn("discarded", services.run_pokeclash_agents()[0])
         send.assert_called_once_with("human")
@@ -181,8 +201,10 @@ class PokeClashAgentTests(TestCase):
     @patch("agents.providers.generate_decision")
     @patch("helbplays.client.read_chat")
     def test_active_lease_prevents_duplicate_inference(self, read, generate):
-        GatewayState.objects.filter(pk=1).update(lease_token="other-worker",
-            lease_expires_at=timezone.now() + timedelta(minutes=1))
+        GatewayState.objects.filter(pk=1).update(
+            lease_token="other-worker",
+            lease_expires_at=timezone.now() + timedelta(minutes=1),
+        )
         self.assertIn("already in progress", services.run_pokeclash_agent(self.owner.pk))
         read.assert_not_called()
         generate.assert_not_called()
