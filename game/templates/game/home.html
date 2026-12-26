@@ -16,8 +16,11 @@
   {% empty %}
     <p>No available games for the moment. Create yours !</p>
   {% endfor %}
-<h2>Finished games</h2>
+  {# Les parties terminées restent consultables dans l'ordre de fin, de la plus récente à la plus ancienne. #}
+  <h2>Finished games</h2>
   {% for game in finished_games %}
     <p><a href="{% url 'game-detail' game.id %}">{{ game.name }}</a> — {{ game.finished_at }}</p>
-  {% empty %}<p>No finished games yet.</p>{% endfor %}
+  {% empty %}
+    <p>No finished games yet.</p>
+  {% endfor %}
 {% endblock content %}

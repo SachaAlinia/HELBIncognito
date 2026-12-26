@@ -11,6 +11,7 @@
           <p><a href="{% url 'public-profile' user.id %}">View public profile and statistics</a></p>
         </div>
       </div>
+      {# Le navigateur transmet le fichier de l'avatar grâce à multipart/form-data. #}
       <form method="POST" enctype="multipart/form-data">
           {% csrf_token %}
           <fieldset class="form-group">

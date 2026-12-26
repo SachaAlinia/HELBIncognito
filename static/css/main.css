@@ -1,4 +1,5 @@
-/* Définit la présentation commune du site et la mise en page des parties, du chat et des profils. */
+/* Styles regroupés et règles inutilisées retirées avec OpenAI Codex. */
+/* Le chat externe défile dans sa propre zone et conserve les espaces des messages. */
 .external-chat {
   height: 55vh;
   min-height: 240px;
@@ -21,16 +22,15 @@
 }
 
 body {
-  /* Fond dégradé radial immersif bleu nuit/noir profond */
   background: radial-gradient(circle at center, #1a1e29 0%, #0d1117 100%);
   background-attachment: fixed;
-  color: #e2e8f0; /* Texte clair très lisible */
-  margin-top: 5rem;
+  color: #e2e8f0;
+  margin-top: 5rem; /* Espace réservé à la barre de navigation fixe. */
   font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
 h1, h2, h3, h4, h5, h6 {
-  color: #f0f6fc; /* Titres éclatants */
+  color: #f0f6fc;
   font-weight: 600;
 }
 
@@ -38,7 +38,7 @@ ul {
   margin: 0;
 }
 
-/* Barre de navigation : passage d'un bleu délavé à un bleu ardoise furtif */
+/* Navigation commune aux pages du site. */
 .bg-steel {
   background-color: #161b22 !important;
   border-bottom: 1px solid #30363d;
@@ -51,7 +51,7 @@ ul {
 }
 
 .site-header .navbar-nav .nav-link:hover {
-  color: #58a6ff; /* Éclat bleu électrique au survol */
+  color: #58a6ff;
 }
 
 .site-header .navbar-nav .nav-link.active {
@@ -59,19 +59,19 @@ ul {
   color: #58a6ff !important;
 }
 
-/* Effet de translucidité (Glassmorphism) pour les blocs de contenu et formulaires */
+/* Blocs de contenu et formulaires. */
 .content-section {
   background: rgba(22, 27, 34, 0.8) !important;
   padding: 15px 25px;
   border: 1px solid #30363d !important;
-  border-radius: 12px; /* Coins plus modernes et arrondis */
+  border-radius: 12px;
   margin-bottom: 20px;
   box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
 }
 
-/* Style des formulaires Crispy Forms pour s'adapter parfaitement au thème sombre */
+/* Les champs générés par Crispy Forms reprennent le thème sombre. */
 .form-control, select, textarea {
   background-color: #0d1117 !important;
   border: 1px solid #30363d !important;
@@ -84,55 +84,7 @@ ul {
   box-shadow: 0 0 0 0.2rem rgba(88, 166, 255, 0.15) !important;
 }
 
-/* Les titres des articles et publications */
-.article-title {
-  color: #58a6ff; /* Bleu lumineux type tableau de bord */
-  font-weight: 600;
-}
-
-a.article-title:hover {
-  color: #79c0ff;
-  text-decoration: none;
-}
-
-.article-content {
-  white-space: pre-line;
-  color: #c9d1d9; /* Gris doux pour le corps du texte */
-}
-
-.article-img {
-  height: 65px;
-  width: 65px;
-  margin-right: 16px;
-  border-radius: 50%;
-  border: 2px solid #30363d;
-}
-
-/* Séparateurs discrets et liens de métadonnées */
-.article-metadata {
-  padding-bottom: 4px;
-  margin-bottom: 8px;
-  border-bottom: 1px solid #30363d;
-  font-size: 0.9rem;
-}
-
-.article-metadata a {
-  color: #a3b3c2;
-}
-
-.article-metadata a:hover {
-  color: #58a6ff;
-  text-decoration: none;
-}
-
-.article-svg {
-  width: 25px;
-  height: 25px;
-  vertical-align: middle;
-  fill: #58a6ff;
-}
-
-/* Section Profil Utilisateur */
+/* Profil personnel et profil public. */
 .account-img {
   height: 125px;
   width: 125px;
@@ -148,7 +100,7 @@ a.article-title:hover {
   color: #f0f6fc;
 }
 
-/* Ajustement des lignes de légende (comme le "New game") */
+/* Titres des groupes de champs. */
 legend {
   color: #58a6ff !important;
   font-weight: 600;
@@ -156,14 +108,57 @@ legend {
   border-bottom: 1px solid #30363d !important;
 }
 
-/* Accessible daily statistics and reusable scripts. */
-.script-content { white-space: pre-wrap; overflow-wrap: anywhere; }
-.script-card { border-top: 1px solid #ddd; padding: 1rem 0; }
-.daily-chart { display: flex; gap: .5rem; overflow-x: auto; padding: .75rem 0; }
-.chart-day { min-width: 3rem; text-align: center; }
-.chart-bars { height: 125px; display: flex; align-items: flex-end; justify-content: center; gap: 3px; border-bottom: 1px solid #888; }
-.chart-bars span { display: inline-block; width: 15px; }
+/* Les retours à la ligne font partie des consignes du joueur. */
+.script-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.script-card {
+  border-top: 1px solid #ddd;
+  padding: 1rem 0;
+}
+
+/* Chaque jour possède deux barres dont la hauteur est calculée dans users/views.py. */
+.daily-chart {
+  display: flex;
+  gap: .5rem;
+  overflow-x: auto;
+  padding: .75rem 0;
+}
+
+.chart-day {
+  min-width: 3rem;
+  text-align: center;
+}
+
+.chart-bars {
+  height: 125px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  border-bottom: 1px solid #888;
+}
+
+.chart-bars span {
+  display: inline-block;
+  width: 15px;
+}
+
 .chart-played { background: #28669f; }
 .chart-won { background: #25833e; }
-.chart-key { display: inline-block; width: 12px; height: 12px; margin-left: .4rem; }
-#game-chat { max-height: 24rem; overflow-y: auto; overflow-wrap: anywhere; }
+
+.chart-key {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-left: .4rem;
+}
+
+/* Les messages longs restent à l'intérieur du chat de la manche. */
+#game-chat {
+  max-height: 24rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}

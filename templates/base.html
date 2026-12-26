@@ -4,11 +4,10 @@
 <html lang="en">
 <head>
 
-    <!-- Required meta tags -->
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 
-    <!-- Bootstrap CSS -->
+    {# Bootstrap fournit la grille. main.css personnalise son apparence. #}
     <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/4.0.0/css/bootstrap.min.css" integrity="sha384-Gn5384xqQ1aoWXA+058RXPxPg6fy4IWvTNh0E263XmFcJlSAwiGgFAW/dAiS6JXm" crossorigin="anonymous">
 
     <link rel="stylesheet" type="text/css" href="{% static 'css/main.css' %}">
@@ -32,14 +31,16 @@
               <a class="nav-item nav-link" href="{% url 'game-home' %}">Home</a>
             </div>
             <a class="nav-item nav-link" href="{% url 'helbplays-chat' %}">PokeClash</a>
-            <!-- Navbar Right Side -->
             <div class="navbar-nav">
               {% if user.is_authenticated %}
-                {# Private scripts and public statistics. #}
                 <a class="nav-item nav-link" href="{% url 'script-list' %}">Scripts</a>
                 <a class="nav-item nav-link" href="{% url 'game-create' %}">Start a Game</a>
                 <a class="nav-item nav-link" href="{% url 'profile' %}">Profile</a>
-                <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn nav-link" type="submit">Logout</button></form>
+                {# Déconnexion par POST pour protéger la session avec le jeton CSRF. #}
+                <form method="post" action="{% url 'logout' %}">
+                  {% csrf_token %}
+                  <button class="btn nav-link" type="submit">Logout</button>
+                </form>
               {% else %}
                 <a class="nav-item nav-link" href="{% url 'login' %}">Login</a>
                 <a class="nav-item nav-link" href="{% url 'register' %}">Register</a>
@@ -52,13 +53,11 @@
     <main role="main" class="container">
       <div class="row">
         <div class="col-md-8">
-          {% if messages %}
-            {% for message in messages %}
-              <div class="alert alert-{{ message.tags }}">
-                {{ message }}
-              </div>
-            {% endfor %}
-          {% endif %}
+          {# Affichage des notifications Django simplifié avec OpenAI Codex. #}
+          {% for message in messages %}
+            <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+          {% endfor %}
+          {# Les pages qui héritent de base.html remplissent ce bloc. #}
           {% block content %}{% endblock %}
         </div>
         <div class="col-md-4">
@@ -70,8 +69,7 @@
       </div>
     </main>
 
-    <!-- Optional JavaScript -->
-    <!-- jQuery first, then Popper.js, then Bootstrap JS -->
+    {# Bootstrap utilise jQuery et Popper pour le menu sur petit écran. #}
     <script src="https://code.jquery.com/jquery-3.2.1.slim.min.js" integrity="sha384-KJ3o2DKtIkvYIK3UENzmM7KCkRr/rE9/Qpg6aAZGJwFDMVNA/GpGFF93hXpG5KkN" crossorigin="anonymous"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.12.9/umd/popper.min.js" integrity="sha384-ApNbgh9B+Y1QKtv3Rn7W3mgPxhU9K/ScQsAP7hUibX39j7fakFPskvXusvfa0b4Q" crossorigin="anonymous"></script>
     <script src="https://maxcdn.bootstrapcdn.com/bootstrap/4.0.0/js/bootstrap.min.js" integrity="sha384-JZR6Spejh4U02d8jOt6vLEHfe/JQGiRRSQQxSfFWpi1MquVdAyjUar5+76PVCmYl" crossorigin="anonymous"></script>

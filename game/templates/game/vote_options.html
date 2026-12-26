@@ -1,0 +1,10 @@
+{# Liste commune aux deux formulaires de vote, extraite avec OpenAI Codex. #}
+{# La valeur envoyée au serveur est l'alias de la manche. #}
+{% for alias in aliases %}
+  <label class="d-block">
+    <input type="radio" name="target" value="{{ alias.alias }}"
+           {% if own_vote.target_id == alias.player_id %}checked{% endif %}
+           {% if vote_only or not own_vote %}required{% endif %}>
+    {{ alias.alias }}
+  </label>
+{% endfor %}
