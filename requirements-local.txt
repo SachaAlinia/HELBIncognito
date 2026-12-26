@@ -1,6 +1,6 @@
 # Ajoute les bibliothèques nécessaires pour exécuter le modèle local sur le processeur.
-# Installed by run.sh unless HELB_INSTALL_LOCAL=0.
-# The +cpu wheel avoids downloading CUDA libraries on a course VM.
+# run.sh les installe par défaut. HELB_INSTALL_LOCAL=0 permet de sauter cette étape.
+# La version +cpu évite de télécharger les bibliothèques CUDA sur la VM.
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch==2.14.1+cpu
 transformers==4.57.6
