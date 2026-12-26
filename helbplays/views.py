@@ -1,24 +1,38 @@
-# Traite les demandes de lecture du chat, d’envoi de messages et de pilotage de l’agent PokeClash.
-"""Read-only polling is independent from sending."""
+"""Pages et actions du chat externe PokeClash."""
+# Préparation des formulaires et de la lecture du chat simplifiée avec OpenAI Codex.
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_POST
+
 from agents.providers import provider_status
-from . import client, services, protocol
+from . import client, protocol, services
 from .forms import AgentForm
 from .models import PokeClashAgent
 
 
 def _chat_context(user, form=None):
     allowed = services.can_control(user)
-    agent = PokeClashAgent.objects.filter(owner=user).first() if allowed else None
-    instance = agent or PokeClashAgent(owner=user)
-    return {"can_control": allowed, "account_ready": services.account_ready(),
-            "agent": agent, "agent_form": form or (AgentForm(owner=user, instance=instance) if allowed else None),
-            "provider_issue": provider_status(instance.agent_type) if allowed else ""}
+    agent = None
+    issue = ""
+    if allowed:
+        agent = PokeClashAgent.objects.filter(owner=user).first()
+        instance = agent or PokeClashAgent(owner=user)
+        issue = provider_status(instance.agent_type)
+        # Garder les saisies et les erreurs si le formulaire vient d'être refusé.
+        if form is None:
+            form = AgentForm(owner=user, instance=instance)
+
+    return {
+        "can_control": allowed,
+        "account_ready": services.account_ready(),
+        "agent": agent,
+        "agent_form": form,
+        "provider_issue": issue,
+    }
 
 
 @login_required
@@ -29,9 +43,12 @@ def chat(request):
 @login_required
 @require_GET
 def feed(request):
+    # L'actualisation lit uniquement le flux. Elle ne lance aucune décision.
     try:
         content = client.read_chat()
-        response = JsonResponse({"content": content, **protocol.parse_chat(content)})
+        data = protocol.parse_chat(content)
+        data["content"] = content
+        response = JsonResponse(data)
     except client.ChatUnavailable as error:
         response = JsonResponse({"error": str(error)}, status=502)
     response["Cache-Control"] = "no-store"
@@ -56,7 +73,8 @@ def send(request):
 def configure_agent(request):
     if not services.can_control(request.user):
         raise PermissionDenied
-    instance = PokeClashAgent.objects.filter(owner=request.user).first() or PokeClashAgent(owner=request.user)
+    agent = PokeClashAgent.objects.filter(owner=request.user).first()
+    instance = agent or PokeClashAgent(owner=request.user)
     form = AgentForm(request.POST, owner=request.user, instance=instance)
     if form.is_valid():
         try:
@@ -72,8 +90,6 @@ def configure_agent(request):
 @login_required
 @require_POST
 def run_agent(request):
-    if not services.can_control(request.user):
-        raise PermissionDenied
     try:
         services.request_agent_run(request.user)
     except ValidationError as error:
